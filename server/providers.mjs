@@ -20,7 +20,7 @@ function makeAbortController(signal, timeoutMs = 180000) {
 function authHeaders(profile) {
   if (profile.provider === "gemini") return { "x-goog-api-key": profile.apiKey };
   if (profile.provider === "anthropic") {
-    return { "x-api-key": profile.apiKey, "anthropic-version": "2023-06-01" };
+    return { "x-api-key": profile.apiKey, "anthropic-version": "2026-10-21" };
   }
   if (profile.provider === "ollama") return {};
   return profile.apiKey ? { Authorization: "Bearer " + profile.apiKey } : {};
