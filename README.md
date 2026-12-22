@@ -1,75 +1,56 @@
 # PlumeCoreAI
 
-PlumeCoreAI is a local-first, browser-based multi-provider AI workspace. The browser is the interface; a small Node.js service on 127.0.0.1 keeps provider credentials off the frontend and connects to AI providers.
+PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets users sign in, create projects, and ask multiple AI providers to propose, review, and vote on a recommended execution model.
 
-## Current milestone: 0.1 foundation
+## Cloud website
 
-- Browser chat UI with streaming responses and conversation history stored in the browser.
-- Multiple provider profiles: OpenAI, OpenRouter, DeepSeek, Groq, Anthropic, Google Gemini, Ollama, and custom OpenAI-compatible endpoints.
-- Multiple API keys/profiles can be saved separately and selected per chat.
-- Provider model discovery where supported, plus manual model IDs.
-- Local encrypted credential vault outside the repository.
-- Node.js built-in modules only; no frontend build step and no third-party runtime dependencies.
-- Local server binds to 127.0.0.1 only.
+- Website: https://kyle20130422-hash.github.io/PlumeCoreAI/
+- Setup guide: [docs/CLOUD-SETUP.md](docs/CLOUD-SETUP.md)
+- Cloud client: `index.html`, `cloud.js`, `cloud.css`, `cloud-config.js`
+- Supabase Edge Function source: `supabase/functions/plumecoreai/index.ts`
+- Database migrations: `supabase/migrations/`
 
-## Requirements
+### Discussion flow
 
-- Node.js 20 or later.
-- Internet access for cloud providers.
-- Ollama running locally for local models.
+1. User signs in and creates a project.
+2. OpenAI, Gemini, and OpenRouter each propose an approach.
+3. The configured models review all proposals and vote for an execution model.
+4. PlumeCoreAI records the selected model and any modification requests.
+5. The user can approve or reject each modification request.
 
-## Start on Windows
+The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A full round can make up to six provider requests.
 
-1. Install Node.js 20+.
-2. Double-click `start-windows.bat`.
-3. Open http://127.0.0.1:4173 if the browser does not open automatically.
-4. Open **設定 → AI 供應商**, add a provider profile and its API key, then test the connection.
-5. Select the profile and model in the top bar and start chatting.
+### Important current limitation
 
-Or run from PowerShell in the repository root:
+The current cloud milestone provides project records, AI discussion, cross-review, executor selection, and modification-request tracking. It does **not** yet clone or read GitHub repositories, write project files, execute builds/tests, or automatically apply approved modifications. A project repository URL is currently stored as context only.
 
-```powershell
-node --version
-npm start
-```
+## Cloud security
 
-## Credential storage
+- OpenAI, Gemini, and OpenRouter API keys belong in **Supabase Dashboard → Edge Functions → Secrets**.
+- Never put model API keys in this public GitHub repository, HTML, JavaScript, prompts, or browser storage.
+- `cloud-config.js` contains only the browser-safe Supabase project URL and Publishable Key. Replace its placeholder as described in the setup guide.
+- Supabase tables use Row Level Security to isolate each user's projects, discussions, messages, and requests.
+- The Edge Function validates the signed-in user and applies a server-side usage limit.
 
-API keys are submitted to the local Node service and encrypted with AES-256-GCM before being written to the OS user's application-data directory:
+## GitHub Pages deployment
 
-- Windows: `%LOCALAPPDATA%\PlumeCoreAI\`
-- macOS: `~/Library/Application Support/PlumeCoreAI/`
-- Linux: `$XDG_CONFIG_HOME/PlumeCoreAI/` or `~/.config/PlumeCoreAI/`
+1. In repository Settings → Pages, set the publishing source to **GitHub Actions**.
+2. Follow [docs/CLOUD-SETUP.md](docs/CLOUD-SETUP.md) to configure Supabase.
+3. Changes to the cloud client files on `main` trigger `.github/workflows/cloud-pages.yml`.
 
-The vault and encryption key are never stored in this repository. The local service binds to loopback only. This is local-device protection, not a substitute for a dedicated OS credential manager against malware already running as the same user.
+## Local browser workspace
 
-Never commit API keys, `.env` files, or the local data folder.
+The original local-first browser workspace remains available:
 
-## Supported API families
-
-- OpenAI-compatible Chat Completions: OpenAI, OpenRouter, DeepSeek, Groq, and compatible endpoints.
-- Anthropic Messages API.
-- Google Gemini GenerateContent streaming API.
-- Ollama local chat API.
-
-Endpoint and authentication differences are handled by server-side adapters. The browser never receives stored API key values.
-
-## Current limitations
-
-This first milestone focuses on secure provider configuration and chat. Direct computer-file operations, browser search, downloads, multi-agent orchestration, and long-term server-side memory are planned later. File operations will be added behind explicit per-action permission and workspace boundaries.
+- Requires Node.js 20 or later.
+- Start with `start-windows.bat` or `npm start`.
+- Open http://127.0.0.1:4173.
+- Manage local provider profiles in **AI 供應商與設定**.
+- Local keys are encrypted in the current OS user's application-data folder and are not stored in the repository.
 
 ## Development checks
 
 ```powershell
-npm test
 npm run check
-```
-
-## Project layout
-
-```
-public/       Browser UI
-server/       Local HTTP server, encrypted settings, provider adapters
-tests/        Node built-in tests
-start-windows.bat
+npm test
 ```
