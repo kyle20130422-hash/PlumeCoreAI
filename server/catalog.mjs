@@ -80,7 +80,7 @@ export function validateBaseUrl(value, providerId) {
     throw new Error("Base URL 不可包含帳號密碼、查詢參數或片段。");
   }
   const loopback = ["127.0.0.1", "localhost", "::1"].includes(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && (loopback || providerId === "ollama"))) {
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error("為保護 API Key，遠端服務必須使用 HTTPS；HTTP 僅允許本機端點。");
   }
   return url.toString().replace(/\/$/, "");
