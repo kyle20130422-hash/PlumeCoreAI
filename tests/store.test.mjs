@@ -76,6 +76,7 @@ test("deleting a profile clears the default selection", async () => {
     model: "local-model",
     apiKey: "",
   });
+  await store.setDefaultProfile(saved.profile.id);
   const result = await store.deleteProfile(saved.profile.id);
   assert.equal(result.profiles.some(item => item.id === saved.profile.id), false);
   assert.notEqual(result.defaultProfileId, saved.profile.id);
