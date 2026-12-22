@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151c">
+  <title>PlumeCoreAI</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div class="brand-copy">
+          <div class="brand-name">PlumeCore<span>AI</span></div>
+          <div class="brand-caption">PERSONAL AI WORKSPACE</div>
+        </div>
+      </div>
+
+      <button class="new-chat-button" id="newChatButton" type="button">
+        <span class="plus-icon">＋</span><span>開啟新對話</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
+      <div class="sidebar-section">
+        <div class="section-heading">對話紀錄 <span id="conversationCount">0</span></div>
+        <div class="conversation-list" id="conversationList">
+          <div class="empty-history">尚無對話紀錄</div>
+        </div>
+      </div>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="workspace-card">
+        <div class="workspace-icon">⌘</div>
+        <div class="workspace-copy">
+          <strong>本機工作區</strong>
+          <span>檔案工具開發中</span>
+        </div>
+        <span class="coming-soon-dot" title="尚未啟用"></span>
+      </div>
+
+      <button class="sidebar-footer-button" id="settingsButton" type="button">
+        <span class="settings-icon">⚙</span> AI 供應商與設定
+      </button>
+      <div class="sidebar-footnote"><span class="local-dot"></span> 本機服務 · 僅此電腦</div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-title">
+          <div class="eyebrow">WORKSPACE / CHAT</div>
+          <div class="page-title" id="pageTitle">新的對話</div>
+        </div>
+        <div class="topbar-controls">
+          <label class="control-group profile-control">
+            <span>AI 連線</span>
+            <select id="profileSelect" aria-label="選擇 AI 連線">
+              <option value="">尚未設定</option>
+            </select>
+          </label>
+          <label class="control-group model-control">
+            <span>模型 ID</span>
+            <input id="modelInput" type="text" placeholder="先設定 AI 供應商" autocomplete="off" spellcheck="false">
+          </label>
+          <button class="icon-button" id="refreshModelsButton" type="button" title="取得模型清單" aria-label="取得模型清單">↻</button>
+          <button class="avatar-button" id="topSettingsButton" type="button" title="設定">⚙</button>
+        </div>
+      </header>
+
+      <section class="chat-scroll" id="chatScroll">
+        <div class="welcome-view" id="welcomeView">
+          <div class="welcome-orbit"><span></span><i></i><b></b></div>
+          <div class="welcome-kicker">YOUR PERSONAL AI WORKSPACE</div>
+          <h1>今天，想完成什麼？</h1>
+          <p class="welcome-description">整合不同 AI 服務，在同一個工作空間中思考、創作與解決問題。</p>
+
+          <div class="welcome-status" id="welcomeStatus">
+            <span class="status-dot"></span>
+            <span>請先設定一組 AI 連線</span>
+            <button id="welcomeSettingsButton" type="button">設定 AI 連線 <span>→</span></button>
+          </div>
+
+          <div class="suggestion-grid">
+            <button class="suggestion-card" data-prompt="請幫我規劃一個新專案，先整理目標、功能與開發階段。" type="button">
+              <span class="suggestion-icon purple">◇</span>
+              <strong>規劃新專案</strong>
+              <small>把想法整理成可執行的計畫</small>
+              <span class="suggestion-arrow">↗</span>
+            </button>
+            <button class="suggestion-card" data-prompt="請協助我檢查這段程式碼，指出問題並提出修正。" type="button">
+              <span class="suggestion-icon blue">{ }</span>
+              <strong>程式開發</strong>
+              <small>分析程式、除錯與重構</small>
+              <span class="suggestion-arrow">↗</span>
+            </button>
+            <button class="suggestion-card" data-prompt="請幫我比較幾種可行方案，說明各自的優缺點。" type="button">
+              <span class="suggestion-icon amber">⌕</span>
+              <strong>分析與研究</strong>
+              <small>比較方案、整理資訊與重點</small>
+              <span class="suggestion-arrow">↗</span>
+            </button>
+          </div>
+          <div class="welcome-note">PlumeCoreAI 0.1 · 多供應商連線基礎</div>
+        </div>
+
+        <div class="message-list" id="messageList" hidden></div>
+      </section>
+
+      <footer class="composer-area">
+        <form class="composer" id="chatForm">
+          <textarea id="messageInput" rows="1" placeholder="傳送訊息給 PlumeCoreAI…" aria-label="輸入訊息"></textarea>
+          <div class="composer-bottom">
+            <div class="composer-hint"><kbd>Enter</kbd> 傳送 <span>·</span> <kbd>Shift Enter</kbd> 換行</div>
+            <div class="composer-actions">
+              <span class="provider-hint" id="composerProviderHint">尚未選擇模型</span>
+              <button class="stop-button" id="stopButton" type="button" hidden>停止生成</button>
+              <button class="send-button" id="sendButton" type="submit" disabled><span>傳送</span><b>↑</b></button>
+            </div>
+          </div>
+        </form>
+        <div class="composer-disclaimer">請勿在對話中輸入密碼、API Key 或其他敏感憑證。</div>
+      </footer>
+    </main>
+  </div>
+
+  <dialog class="settings-dialog" id="settingsDialog">
+    <div class="dialog-header">
+      <div>
+        <div class="eyebrow">CONNECTION MANAGER</div>
+        <h2>AI 供應商設定</h2>
+        <p>新增不同服務或不同 API Key 的連線。金鑰只會送到本機服務保存，不會回傳到瀏覽器。</p>
+      </div>
+      <button class="icon-button close-dialog" id="closeSettingsButton" type="button" aria-label="關閉">×</button>
+    </div>
+
+    <div class="settings-layout">
+      <section class="saved-profiles">
+        <div class="settings-section-title">已儲存的連線 <span id="savedProfileCount">0</span></div>
+        <div id="savedProfileList" class="saved-profile-list">
+          <div class="settings-empty">尚未新增 AI 連線。</div>
+        </div>
+      </section>
+
+      <section class="profile-editor">
+        <div class="settings-section-title" id="editorTitle">新增 AI 連線</div>
+        <form id="profileForm">
+          <input type="hidden" id="editingProfileId">
+          <label class="field-label" for="providerType">服務供應商</label>
+          <select class="text-field" id="providerType" required></select>
+
+          <label class="field-label" for="profileLabel">連線名稱</label>
+          <input class="text-field" id="profileLabel" type="text" maxlength="60" placeholder="例如：我的 OpenAI Key" required>
+
+          <label class="field-label" for="baseUrl">API Base URL</label>
+          <input class="text-field mono-field" id="baseUrl" type="url" spellcheck="false" required>
+          <div class="field-help" id="providerHelp"></div>
+
+          <label class="field-label" for="modelName">模型 ID</label>
+          <div class="inline-field">
+            <input class="text-field mono-field" id="modelName" type="text" maxlength="180" placeholder="填入供應商提供的模型 ID" required>
+            <button class="secondary-button" id="fetchModelsButton" type="button">取得清單</button>
+          </div>
+          <div class="field-help">模型名稱不會寫死。可取得清單，亦可自行輸入供應商提供的 ID。</div>
+          <div id="modelChoices" class="model-choices" hidden></div>
+
+          <label class="field-label" for="apiKey">API Key <span class="optional-label" id="apiKeyOptional">必要</span></label>
+          <input class="text-field mono-field" id="apiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="貼上 API Key；儲存後不會再次顯示">
+          <div class="field-help" id="apiKeyHelp">金鑰會由本機 Node.js 服務加密保存。請勿把金鑰貼到 GitHub。</div>
+
+          <div class="form-error" id="formError" role="alert" hidden></div>
+          <div class="editor-actions">
+            <button class="secondary-button" id="resetProfileFormButton" type="button">清除欄位</button>
+            <button class="primary-button" id="saveProfileButton" type="submit">儲存連線</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <div class="dialog-footnote"><span class="local-dot"></span> 本機保管 API Key · 目前只監聽 127.0.0.1</div>
+  </dialog>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+</body>
+</html>
