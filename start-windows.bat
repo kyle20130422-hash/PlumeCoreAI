@@ -8,6 +8,10 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-start "" http://127.0.0.1:4173
-node server/index.mjs
+start "PlumeCoreAI Local Server" cmd /k "cd /d ""%~dp0"" && node server/index.mjs"
+timeout /t 2 /nobreak >nul
+start "" "http://127.0.0.1:4173"
+echo.
+echo PlumeCoreAI is running in the separate server window.
+echo Close that server window to stop PlumeCoreAI.
 pause
