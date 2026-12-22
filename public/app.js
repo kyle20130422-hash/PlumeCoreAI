@@ -543,7 +543,7 @@ async function sendMessage(event) {
   try {
     const messages = [
       { role: "system", content: "你是 PlumeCoreAI，使用繁體中文回答使用者。回答清楚、直接；若資訊不足，說明限制，不要虛構已執行的電腦操作。" },
-      ...conversation.messages.slice(-30).map(item => ({ role: item.role, content: item.content })),
+      ...conversation.messages.filter(item => item.content && item.content.trim()).slice(-30).map(item => ({ role: item.role, content: item.content })),
     ];
     const response = await fetch("/api/chat", {
       method: "POST",
