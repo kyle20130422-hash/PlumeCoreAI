@@ -176,7 +176,7 @@ const server = http.createServer(async (req, res) => {
   if (origin) {
     try {
       const originUrl = new URL(origin);
-      if (!["127.0.0.1", "localhost", "[::1]"].includes(originUrl.hostname)) {
+      if (originUrl.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(originUrl.hostname) || originUrl.port !== String(PORT)) {
         return sendJson(res, 403, { error: "拒絕非本機來源。" });
       }
     } catch {
