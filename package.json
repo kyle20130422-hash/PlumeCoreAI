@@ -4,10 +4,12 @@
   "private": true,
   "description": "Local-first multi-provider browser AI workspace",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server/index.mjs",
     "test": "node --test",
-    "check": "node --check server/index.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check public/app.js"
+    "check": "node --check server/catalog.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check server/index.mjs && node --check public/app.js && node --check tests/store.test.mjs"
   }
 }
