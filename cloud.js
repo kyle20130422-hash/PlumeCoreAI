@@ -188,7 +188,16 @@ async function sendPrompt(event){
 async function createProject(event){
   event.preventDefault();$("#projectError").hidden=true;
   const name=$("#projectName").value.trim(),description=$("#projectDescription").value.trim(),repo=$("#projectRepo").value.trim();
-  if(repo&&!/^https:\\/\\/github\\.com\\/[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+\\/?$/.test(repo)){ $("#projectError").textContent="請輸入有效的公開 GitHub Repository 網址。";$("#projectError").hidden=false;return; }
+  if (repo) {
+    try {
+      const parsedRepo = new URL(repo);
+      if (parsedRepo.protocol !== "https:" || parsedRepo.hostname !== "github.com" || !/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(parsedRepo.pathname)) throw new Error("網址格式錯誤");
+    } catch {
+      $("#projectError").textContent = "請輸入有效的公開 GitHub Repository 網址。";
+      $("#projectError").hidden = false;
+      return;
+    }
+  }
   const {data,error}=await supabase.from("pca_projects").insert({user_id:state.user.id,name,description,repo_url:repo}).select("*").single();
   if(error){$("#projectError").textContent=error.message;$("#projectError").hidden=false;return;}
   $("#projectDialog").close();$("#projectForm").reset();state.projects.unshift(data);state.project=data;renderProjects();await selectProject(data.id);await createThread();toast("專案已建立。");
