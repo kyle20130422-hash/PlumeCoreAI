@@ -1,0 +1,102 @@
+# PlumeCoreAI Cloud Workspace — Setup
+
+This repository now contains a static GitHub Pages client and a Supabase Edge Function for authenticated multi-AI discussions.
+
+## What is already provisioned
+
+The following resources have already been created in the Supabase project `lwoitoddgblhfjapyhym`:
+
+- Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`.
+- Row Level Security policies that scope user records to `auth.uid()`.
+- Edge Function: `plumecoreai`, with JWT verification enabled.
+- Atomic daily discussion quota function: `pca_consume_discussion`.
+- Default limit: 3 complete discussions per user per UTC day.
+
+The existing PlumeCore and Taiwan-Creator-Survival tables were not modified.
+
+## 1. Add the public Supabase client key
+
+Open the Supabase Dashboard for this project:
+
+https://supabase.com/dashboard/project/lwoitoddgblhfjapyhym
+
+Go to **Project Settings → API Keys** and copy the **Publishable Key** (it usually begins with `sb_publishable_`). This key is intended for a browser client; it is not an AI provider key and does not grant privileged database access by itself.
+
+In this repository, open `cloud-config.js` and replace:
+
+```js
+publishableKey: "PASTE_SUPABASE_PUBLISHABLE_KEY_HERE"
+```
+
+with the Publishable Key. Do not put a Supabase Secret Key, service-role key, OpenAI key, Gemini key, or OpenRouter key in this file.
+
+## 2. Add the platform AI keys to Supabase
+
+In the same project dashboard, open **Edge Functions → Secrets**. Add these three secrets, using the exact names:
+
+| Secret name | Value |
+|---|---|
+| `OPENAI_API_KEY` | Your OpenAI API Platform key |
+| `GEMINI_API_KEY` | Your Google Gemini API key |
+| `OPENROUTER_API_KEY` | Your OpenRouter API key |
+
+Optional model and quota settings:
+
+| Secret name | Default used by the function |
+|---|---|
+| `OPENAI_MODEL` | `gpt-4.1-mini` |
+| `GEMINI_MODEL` | `gemini-2.5-flash` |
+| `OPENROUTER_MODEL` | `openai/gpt-4.1-mini` |
+| `PCA_DAILY_DISCUSSIONS` | `3` |
+| `PCA_ALLOWED_ORIGINS` | `https://kyle20130422-hash.github.io,http://localhost:4173,http://127.0.0.1:4173,http://localhost:5500,http://127.0.0.1:5500` |
+
+Use your provider dashboard to confirm that each key can access the chosen model. If you need a different model ID, add or update the matching `*_MODEL` secret. Do not paste the keys into GitHub, browser code, prompts, issues, or commit messages.
+
+The Supabase Edge runtime already supplies the project's own `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` environment variables. Do not replace them with AI provider keys.
+
+## 3. Configure email sign-in redirect URLs
+
+In Supabase Dashboard, open **Authentication → URL Configuration**.
+
+Set the Site URL to:
+
+```
+https://kyle20130422-hash.github.io/PlumeCoreAI/
+```
+
+Add this Redirect URL:
+
+```
+https://kyle20130422-hash.github.io/PlumeCoreAI/**
+```
+
+Ensure the Email provider is enabled. For a public production launch, configure a verified SMTP sender rather than relying on the default test email sender and its limits.
+
+## 4. Enable GitHub Pages deployment
+
+In GitHub, open this repository's **Settings → Pages**. Under **Build and deployment → Source**, choose **GitHub Actions**.
+
+The workflow at `.github/workflows/cloud-pages.yml` deploys the four static client files whenever one of them changes on `main`. It does not publish server source, migrations, or the local app's files.
+
+The website URL is:
+
+https://kyle20130422-hash.github.io/PlumeCoreAI/
+
+## 5. Current feature boundary
+
+The current cloud milestone supports:
+
+- Email/password account creation and sign-in.
+- User-isolated project and discussion records.
+- Three-provider proposal round: OpenAI, Gemini, OpenRouter.
+- Cross-review round and a vote to recommend one execution model.
+- AI-generated modification requests, with user approve/reject controls.
+- A default limit of three discussion rounds per user per UTC day.
+
+This milestone is a **discussion and review workspace**, not yet an autonomous code editor. The repository URL is stored as project context, but the function does not clone, read, or modify repository files. Approving a modification request records approval; it does not apply a code patch. Sandboxed project import, repository permissions, diff review, code execution, and automatic patch application remain later milestones.
+
+A full discussion uses up to six provider calls (three proposals and three reviews). A failed provider call may reduce the number of available proposals or reviews. Usage quotas and provider account spending limits should be reviewed before opening the service publicly.
+
+## 6. Local legacy mode
+
+The earlier local browser workspace remains available under `public/` and the local Node.js server. It still listens on `127.0.0.1` and stores its own provider profiles in the local OS application-data directory. It is separate from the new cloud website.
