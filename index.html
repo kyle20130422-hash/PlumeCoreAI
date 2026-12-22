@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151c">
+  <meta name="description" content="PlumeCoreAI — AI 討論式專案開發工作台">
+  <title>PlumeCoreAI｜AI 討論式開發工作台</title>
+  <link rel="stylesheet" href="./cloud.css">
+  <script type="module" src="./cloud.js"></script>
+</head>
+<body>
+  <div id="bootScreen" class="boot-screen"><div class="brand-mark">P</div><p>正在啟動 PlumeCoreAI…</p></div>
+
+  <main id="authView" class="auth-view" hidden>
+    <section class="auth-intro">
+      <div class="brand-lockup"><div class="brand-mark">P</div><div><strong>PlumeCore<span>AI</span></strong><small>DISCUSSION-DRIVEN DEVELOPMENT</small></div></div>
+      <div class="auth-copy">
+        <div class="eyebrow">AI PROJECT WORKSPACE</div>
+        <h1>讓 AI 先討論，<br>再決定怎麼做。</h1>
+        <p>OpenAI、Gemini 與 OpenRouter 共同分析需求、互相審查，投票選出最適合的執行者。</p>
+        <div class="feature-line"><span>01</span> 多模型共同討論，而非各自分工</div>
+        <div class="feature-line"><span>02</span> 審查者可提出具體修改申請</div>
+        <div class="feature-line"><span>03</span> 每個專案都有獨立討論紀錄</div>
+      </div>
+      <div class="auth-bottom">PLUMECOREAI CLOUD WORKSPACE · PREVIEW</div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-form-wrap">
+        <div class="eyebrow">WELCOME</div>
+        <h2 id="authTitle">登入工作區</h2>
+        <p id="authSubtitle">登入後即可建立專案並開始 AI 討論。</p>
+        <form id="authForm">
+          <label for="authEmail">電子郵件</label>
+          <input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com">
+          <label for="authPassword">密碼</label>
+          <input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 個字元">
+          <button id="authSubmit" class="primary-button full-button" type="submit">登入</button>
+        </form>
+        <div id="authError" class="inline-error" role="alert" hidden></div>
+        <p class="auth-switch"><span id="authSwitchText">還沒有帳號？</span> <button id="authModeToggle" class="text-button" type="button">建立帳號</button></p>
+        <p class="auth-privacy">平台提供 AI 服務。請勿輸入密碼、API Key 或其他私人憑證作為提示詞。</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="appView" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand-lockup"><div class="brand-mark">P</div><div><strong>PlumeCore<span>AI</span></strong><small>PROJECT WORKSPACE</small></div></div>
+      <button id="newProjectButton" class="new-project-button" type="button"><b>＋</b> 新增專案</button>
+      <div class="sidebar-heading">我的專案 <span id="projectCount">0</span></div>
+      <nav id="projectList" class="project-list"><div class="empty-sidebar">尚無專案</div></nav>
+      <div class="sidebar-spacer"></div>
+      <div class="account-card">
+        <div class="account-avatar" id="accountAvatar">U</div>
+        <div class="account-copy"><strong id="accountEmail">使用者</strong><small id="accountPlan">一般帳戶</small></div>
+        <button id="signOutButton" class="subtle-icon" type="button" title="登出">↗</button>
+      </div>
+    </aside>
+
+    <section class="main-column">
+      <header class="topbar">
+        <div class="topbar-title"><div class="eyebrow">PROJECT / DISCUSSION</div><h1 id="activeProjectTitle">選擇或建立專案</h1></div>
+        <div class="topbar-right">
+          <div class="usage-indicator"><span class="online-dot"></span><span id="usageText">AI 服務載入中</span></div>
+          <button id="newThreadButton" class="outline-button" type="button" disabled>＋ 新討論</button>
+        </div>
+      </header>
+
+      <section id="emptyProject" class="empty-state">
+        <div class="empty-symbol">P</div><div class="eyebrow">YOUR PROJECTS</div>
+        <h2>先建立一個專案</h2>
+        <p>加入專案名稱、簡介或公開 GitHub 網址，再開啟一場 AI 討論。</p>
+        <button id="emptyCreateProject" class="primary-button" type="button">建立第一個專案</button>
+      </section>
+
+      <div id="workspace" class="workspace" hidden>
+        <aside class="thread-rail">
+          <div class="rail-heading">討論紀錄 <button id="railNewThread" class="tiny-add" type="button" title="新增討論">＋</button></div>
+          <div id="threadList" class="thread-list"><div class="empty-sidebar">選擇專案以查看討論</div></div>
+          <div class="rail-project-meta" id="projectMeta"></div>
+        </aside>
+
+        <main class="discussion-column">
+          <div id="discussionEmpty" class="discussion-empty">
+            <div class="empty-symbol small">◎</div>
+            <h2>開啟一場 AI 討論</h2>
+            <p>描述你的目標，三個 AI 將提出方案、交叉審查，並選出建議執行者。</p>
+            <div class="prompt-suggestions">
+              <button class="prompt-chip" data-prompt="請先分析這個專案的目標，提出最重要的三個改善方向。">分析專案改善方向</button>
+              <button class="prompt-chip" data-prompt="請根據我的需求提出技術方案，列出風險與實作順序。">規劃技術方案</button>
+            </div>
+          </div>
+          <div id="messageList" class="message-list" hidden></div>
+          <div id="thinkingPanel" class="thinking-panel" hidden><span class="thinking-spinner"></span><div><strong>AI 討論進行中</strong><small>各模型正在提出方案與審查彼此的意見。這一輪會呼叫多次 API。</small></div></div>
+          <form id="composerForm" class="composer" hidden>
+            <textarea id="promptInput" rows="2" maxlength="12000" placeholder="描述你想完成的專案或問題…"></textarea>
+            <div class="composer-footer"><span>Enter 傳送 · Shift + Enter 換行</span><button id="sendButton" class="primary-button" type="submit">開始討論 <b>↑</b></button></div>
+          </form>
+        </main>
+
+        <aside class="review-rail">
+          <section class="rail-section">
+            <div class="rail-section-title">參與 AI <span>3 MODELS</span></div>
+            <div id="providerList" class="provider-list">
+              <div class="provider-row"><i></i><div><strong>OpenAI</strong><small>檢查連線中…</small></div></div>
+              <div class="provider-row"><i></i><div><strong>Gemini</strong><small>檢查連線中…</small></div></div>
+              <div class="provider-row"><i></i><div><strong>OpenRouter</strong><small>檢查連線中…</small></div></div>
+            </div>
+          </section>
+          <section class="rail-section">
+            <div class="rail-section-title">執行者</div>
+            <div id="executorPanel" class="executor-empty">完成一輪討論後，會依照 AI 審查投票顯示建議執行者。</div>
+          </section>
+          <section class="rail-section requests-section">
+            <div class="rail-section-title">修改申請 <span id="requestCount">0</span></div>
+            <div id="requestList" class="request-list"><div class="executor-empty">其他 AI 發現問題時，會在這裡提出修改申請。</div></div>
+          </section>
+          <div class="workflow-note"><strong>工作流程</strong><p>需求 → 提案 → 交叉審查 → 選出執行者 → 修改申請</p><small>目前版本提供討論與審查；尚未具備直接讀寫 GitHub Repository 或執行專案的能力。</small></div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="projectDialog" class="modal">
+    <form id="projectForm" class="modal-card">
+      <div class="modal-top"><div><div class="eyebrow">NEW PROJECT</div><h2>建立專案</h2></div><button id="closeProjectDialog" class="subtle-icon" type="button">×</button></div>
+      <label for="projectName">專案名稱</label><input id="projectName" maxlength="120" required placeholder="例如：我的 2D 遊戲">
+      <label for="projectDescription">專案簡介</label><textarea id="projectDescription" rows="3" maxlength="3000" placeholder="描述專案用途、目前狀態與技術。"></textarea>
+      <label for="projectRepo">公開 GitHub Repository（選填）</label><input id="projectRepo" type="url" placeholder="https://github.com/owner/repository">
+      <p class="field-note">目前只記錄網址供 AI 討論參考，不會自動讀取 Repository 內容。私有專案連線功能會在後續版本加入。</p>
+      <div id="projectError" class="inline-error" hidden></div>
+      <div class="modal-actions"><button id="cancelProjectButton" class="outline-button" type="button">取消</button><button class="primary-button" type="submit">建立專案</button></div>
+    </form>
+  </dialog>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>
