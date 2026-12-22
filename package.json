@@ -1,0 +1,13 @@
+{
+  "name": "plumecoreai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first multi-provider browser AI workspace",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test",
+    "check": "node --check server/index.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check public/app.js"
+  }
+}
