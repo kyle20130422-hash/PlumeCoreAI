@@ -10,6 +10,6 @@
   "scripts": {
     "start": "node server/index.mjs",
     "test": "node --test",
-    "check": "node --check server/catalog.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check server/index.mjs && node --check public/app.js && node --check tests/store.test.mjs"
+    "check": "node --check server/catalog.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check server/index.mjs && node --check public/app.js && node --check cloud.js && node --check tests/store.test.mjs"
   }
 }
