@@ -177,3 +177,49 @@ input::placeholder,textarea::placeholder{color:#637481}
   .workspace{grid-template-columns:112px minmax(0,1fr)}.thread-rail{padding:12px 6px}.discussion-column{padding:0 10px 12px}.discussion-empty{padding:12px}.message-entry{padding:10px}
   .thread-item{padding:8px 5px}.thread-item strong{font-size:8px}.thread-item small{font-size:7px}
 }
+
+
+/* Google OAuth login */
+.google-button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border: 1px solid #d6dbe1;
+  border-radius: 7px;
+  background: #fff;
+  color: #25313b;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, box-shadow .15s ease;
+}
+.google-button:hover { background: #f7f9fb; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.google-button:disabled { opacity: .55; cursor: wait; }
+.google-g {
+  width: 19px;
+  height: 19px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #4285f4;
+  font: 800 17px Arial, sans-serif;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 4px;
+  color: #71808c;
+  font-size: 10px;
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line2);
+}
+#authForm { margin-top: 6px; }
