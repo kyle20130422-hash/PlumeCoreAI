@@ -223,3 +223,73 @@ input::placeholder,textarea::placeholder{color:#637481}
   background: var(--line2);
 }
 #authForm { margin-top: 6px; }
+
+
+/* Live AI discussion and nested discussion branches */
+.branch-list {
+  flex: 0 0 auto;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.branch-heading {
+  margin: 0 0 8px;
+  color: #9aabb7;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+.branch-tabs {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 1px 1px 5px;
+}
+.branch-tab {
+  min-width: 126px;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #17212a;
+  color: #c3d0d8;
+  text-align: left;
+  cursor: pointer;
+}
+.branch-tab:hover { border-color: rgba(110,215,187,.35); }
+.branch-tab.active {
+  border-color: rgba(110,215,187,.55);
+  background: rgba(110,215,187,.09);
+  box-shadow: inset 0 0 0 1px rgba(110,215,187,.08);
+}
+.branch-tab strong {
+  width: 100%;
+  overflow: hidden;
+  color: #dce7ec;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-tab small {
+  color: #8497a3;
+  font-size: 8px;
+}
+.message-entry.stage-branch {
+  margin-left: 8px;
+  border-left: 2px solid rgba(110,215,187,.5);
+}
+.message-entry.stage-branch_decision {
+  border-color: rgba(110,215,187,.45);
+  background: rgba(110,215,187,.075);
+}
+.message-entry.stage-branch_opened,
+.message-entry.stage-branch_update {
+  border-style: dashed;
+  border-color: rgba(132,161,180,.35);
+}
+.message-entry.stage-review { border-left: 2px solid rgba(137,166,220,.55); }
+.message-entry.stage-proposal { border-left: 2px solid rgba(205,171,121,.55); }
+#thinkingStatus { color: #a7b9b5; }
