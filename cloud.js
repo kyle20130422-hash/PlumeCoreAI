@@ -216,7 +216,8 @@ function stopLiveUpdates() {
   state.pollTimer=null;state.pollBusy=false;
 }
 function updateThinkingStatus() {
-  const latest=[...state.messages].reverse().find(m=>m.role!=="user");
+  const newestUser=[...state.messages].reverse().find(m=>m.role==="user");
+  const latest=[...state.messages].reverse().find(m=>m.role!=="user"&&(!newestUser||new Date(m.created_at)>=new Date(newestUser.created_at)));
   const stage=latest?.metadata?.stage||"request";
   const status={
     request:"需求已送出，AI 正在準備討論。",
