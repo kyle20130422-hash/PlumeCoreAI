@@ -4,7 +4,7 @@ This repository now contains a static GitHub Pages client and a Supabase Edge Fu
 
 ## What is already provisioned
 
-The following resources have already been created in the Supabase project `lwoitoddgblhfjapyhym`:
+The following resources have already been created in the dedicated Tokyo Supabase project `zoercctgkiixuxkjjxpq` (`ap-northeast-1`):
 
 - Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`.
 - Row Level Security policies that scope user records to `auth.uid()`.
@@ -12,23 +12,17 @@ The following resources have already been created in the Supabase project `lwoit
 - Atomic daily discussion quota function: `pca_consume_discussion`.
 - Default limit: 3 complete discussions per user per UTC day.
 
-The existing PlumeCore and Taiwan-Creator-Survival tables were not modified.
+This is a dedicated PlumeCoreAI project. It does not reuse or modify the database tables in the older Supabase projects.
 
 ## 1. Add the public Supabase client key
 
 Open the Supabase Dashboard for this project:
 
-https://supabase.com/dashboard/project/lwoitoddgblhfjapyhym
+https://supabase.com/dashboard/project/zoercctgkiixuxkjjxpq
 
 Go to **Project Settings → API Keys** and copy the **Publishable Key** (it usually begins with `sb_publishable_`). This key is intended for a browser client; it is not an AI provider key and does not grant privileged database access by itself.
 
-In this repository, open `cloud-config.js` and replace:
-
-```js
-publishableKey: "PASTE_SUPABASE_PUBLISHABLE_KEY_HERE"
-```
-
-with the Publishable Key. Do not put a Supabase Secret Key, service-role key, OpenAI key, Gemini key, or OpenRouter key in this file.
+`cloud-config.js` has already been updated to this Tokyo project URL and its browser-safe Publishable Key. Do not replace it with a Supabase Secret Key, service-role key, OpenAI key, Gemini key, or OpenRouter key.
 
 ## 2. Add the platform AI keys to Supabase
 
