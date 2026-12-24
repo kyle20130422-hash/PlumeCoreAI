@@ -4,7 +4,7 @@ const config = window.PCLOUD_CONFIG || {};
 const SUPABASE_URL = config.url || "";
 const SUPABASE_PUBLISHABLE_KEY = config.publishableKey || "";
 const $ = (selector) => document.querySelector(selector);
-const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], providers:[], dailyLimit:3, busy:false, authMode:"login" };
+const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, authMode:"login" };
 let supabase = null;
 
 function toast(message, error = false) {
@@ -81,7 +81,7 @@ async function selectProject(id) {
   const { data, error } = await supabase.from("pca_threads").select("*").eq("project_id",id).order("updated_at",{ascending:false});
   if (error) return toast(error.message,true); state.threads = data || []; renderThreads();
   if (state.threads.length) await selectThread(state.threads[0].id);
-  else { state.thread=null; state.messages=[]; state.requests=[]; renderMessages(); renderRequests(); $("#composerForm").hidden=false; }
+  else { state.thread=null; state.messages=[]; state.requests=[]; state.branches=[]; state.activeBranchId=null; renderBranches(); renderMessages(); renderRequests(); $("#composerForm").hidden=false; }
 }
 function renderThreads() {
   const host=$("#threadList"); host.replaceChildren();
@@ -97,21 +97,56 @@ async function createThread() {
   if (!state.project) return;
   const { data, error }=await supabase.from("pca_threads").insert({project_id:state.project.id,user_id:state.user.id,title:"新的討論",status:"discussion"}).select("*").single();
   if(error) return toast(error.message,true);
-  state.threads.unshift(data); state.thread=data; state.messages=[]; state.requests=[]; renderThreads(); renderMessages(); renderRequests(); $("#composerForm").hidden=false; $("#promptInput").focus();
+  state.threads.unshift(data); state.thread=data; state.messages=[]; state.requests=[]; state.branches=[]; state.activeBranchId=null; renderThreads(); renderBranches(); renderMessages(); renderRequests(); $("#composerForm").hidden=false; $("#promptInput").placeholder="描述你想完成的專案或問題…"; $("#promptInput").focus();
 }
-async function selectThread(id) {
+async function selectThread(id, preferredBranchId = null) {
   const t=state.threads.find(x=>x.id===id); if(!t)return; state.thread=t; renderThreads();
-  const [m,r]=await Promise.all([
+  const [m,r,b]=await Promise.all([
     supabase.from("pca_messages").select("*").eq("thread_id",id).order("created_at",{ascending:true}),
-    supabase.from("pca_change_requests").select("*").eq("thread_id",id).order("created_at",{ascending:false})
+    supabase.from("pca_change_requests").select("*").eq("thread_id",id).order("created_at",{ascending:false}),
+    supabase.from("pca_discussion_branches").select("*").eq("thread_id",id).order("created_at",{ascending:true})
   ]);
-  if(m.error)return toast(m.error.message,true); if(r.error)return toast(r.error.message,true);
-  state.messages=m.data||[]; state.requests=r.data||[]; renderMessages(); renderRequests(); $("#composerForm").hidden=false;
+  if(m.error)return toast(m.error.message,true); if(r.error)return toast(r.error.message,true); if(b.error)return toast(b.error.message,true);
+  state.messages=m.data||[]; state.requests=r.data||[]; state.branches=b.data||[];
+  state.activeBranchId=preferredBranchId && state.branches.some(x=>x.id===preferredBranchId) ? preferredBranchId : null;
+  renderBranches(); renderMessages(); renderRequests(); $("#composerForm").hidden=false;
 }
+
+function renderBranches() {
+  const host=$("#branchList");
+  if(!host)return;
+  host.replaceChildren();
+  if(!state.branches.length){host.hidden=true;$("#promptInput").placeholder="描述你想完成的專案或問題…";return;}
+  host.hidden=false;
+  const heading=document.createElement("div");heading.className="branch-heading";heading.textContent="AI 延伸討論";
+  const tabs=document.createElement("div");tabs.className="branch-tabs";
+  const main=document.createElement("button");main.type="button";main.className="branch-tab"+(!state.activeBranchId?" active":"");
+  const mainTitle=document.createElement("strong");mainTitle.textContent="主討論";
+  const mainMeta=document.createElement("small");mainMeta.textContent="所有提案與審查";
+  main.append(mainTitle,mainMeta);main.addEventListener("click",()=>{state.activeBranchId=null;renderBranches();renderMessages();});
+  tabs.append(main);
+  state.branches.forEach(branch=>{
+    const button=document.createElement("button");button.type="button";
+    button.className="branch-tab"+(state.activeBranchId===branch.id?" active":"");
+    button.title=branch.reason||branch.topic||"AI 建立的子討論";
+    const title=document.createElement("strong");title.textContent=branch.title||"延伸討論";
+    const meta=document.createElement("small");
+    meta.textContent=(branch.status==="resolved"?"已形成共識":branch.status==="reopened"?"待繼續討論":"討論中")+" · "+(branch.round_count||0)+" 輪";
+    button.append(title,meta);
+    button.addEventListener("click",()=>{state.activeBranchId=branch.id;renderBranches();renderMessages();});
+    tabs.append(button);
+  });
+  host.append(heading,tabs);
+  $("#promptInput").placeholder=state.activeBranchId
+    ?"在這條子討論串繼續追問，三個 AI 會重新檢查先前結論…"
+    :"描述你想完成的專案或問題…";
+}
+
 function renderMessages() {
-  const has=state.messages.length>0; $("#discussionEmpty").hidden=has; $("#messageList").hidden=!has; const host=$("#messageList"); host.replaceChildren();
-  const labels={request:"需求",proposal:"提案",review:"交叉審查",decision:"會議結論"};
-  state.messages.forEach(m=>{
+  const visibleMessages=state.messages.filter(m=>state.activeBranchId ? m.branch_id===state.activeBranchId : !m.branch_id);
+  const has=visibleMessages.length>0; $("#discussionEmpty").hidden=state.messages.length>0; $("#messageList").hidden=!has; const host=$("#messageList"); host.replaceChildren();
+  const labels={request:"需求",proposal:"提案",review:"交叉審查",decision:"會議結論",branch_opened:"建立子討論",branch:"子討論",branch_decision:"子討論結論",branch_followup:"子討論追問",branch_update:"子討論更新"};
+  visibleMessages.forEach(m=>{
     const article=document.createElement("article"); article.className="message-entry "+m.role+" stage-"+(m.metadata?.stage||"");
     const head=document.createElement("div"); head.className="message-head";
     const who=document.createElement("strong"); who.textContent=m.speaker||"AI";
@@ -175,20 +210,68 @@ async function loadUsage(){
     if(error)throw error;$("#usageText").textContent="今日討論 "+(data?.discussions||0)+" / "+state.dailyLimit;
   }catch{$("#usageText").textContent="AI 討論額度";}
 }
+
+function stopLiveUpdates() {
+  if(state.pollTimer)clearInterval(state.pollTimer);
+  state.pollTimer=null;state.pollBusy=false;
+}
+function updateThinkingStatus() {
+  const latest=[...state.messages].reverse().find(m=>m.role!=="user");
+  const stage=latest?.metadata?.stage||"request";
+  const status={
+    request:"需求已送出，AI 正在準備討論。",
+    proposal:"第一階段：各 AI 正在提出獨立方案。",
+    review:"第二階段：AI 正在交叉審查其他方案。",
+    branch_opened:"AI 發現尚未釐清的問題，正在建立子討論串。",
+    branch:"延伸階段：AI 正在子討論串中交換與修正意見。",
+    branch_decision:"子討論結論已整理，正在回到主討論。",
+    branch_followup:"正在把你的追問交給子討論中的 AI。",
+    branch_update:"子討論本輪已更新。",
+    decision:"討論完成，已產生決策紀錄。"
+  };
+  const node=$("#thinkingStatus");if(node)node.textContent=status[stage]||"AI 正在處理…";
+}
+async function refreshLiveDiscussion(threadId) {
+  if(state.pollBusy||state.thread?.id!==threadId)return;
+  state.pollBusy=true;
+  try{
+    const [m,b]=await Promise.all([
+      supabase.from("pca_messages").select("*").eq("thread_id",threadId).order("created_at",{ascending:true}),
+      supabase.from("pca_discussion_branches").select("*").eq("thread_id",threadId).order("created_at",{ascending:true})
+    ]);
+    if(m.error||b.error)return;
+    state.messages=m.data||[];state.branches=b.data||[];
+    if(state.activeBranchId&&!state.branches.some(x=>x.id===state.activeBranchId))state.activeBranchId=null;
+    renderBranches();renderMessages();updateThinkingStatus();
+  }finally{state.pollBusy=false;}
+}
+function startLiveUpdates(threadId) {
+  stopLiveUpdates();
+  state.pollTimer=setInterval(()=>refreshLiveDiscussion(threadId),1200);
+  refreshLiveDiscussion(threadId);
+}
+
 async function sendPrompt(event){
   event.preventDefault();const prompt=$("#promptInput").value.trim();if(!prompt||state.busy)return;
   if(!state.project)return toast("請先建立專案。",true);if(!state.thread)await createThread();if(!state.thread)return;
+  const threadId=state.thread.id, branchId=state.activeBranchId;
   state.busy=true;$("#sendButton").disabled=true;$("#promptInput").disabled=true;$("#thinkingPanel").hidden=false;$("#discussionEmpty").hidden=true;$("#promptInput").value="";
+  $("#thinkingStatus").textContent=branchId?"正在準備延續子討論串…":"正在啟動 AI 討論…";
+  startLiveUpdates(threadId);
   try{
-    if(state.thread.title==="新的討論"){
+    if(state.thread.title==="新的討論"&&!branchId){
       const title=prompt.slice(0,42)+(prompt.length>42?"…":"");
-      await supabase.from("pca_threads").update({title,updated_at:new Date().toISOString()}).eq("id",state.thread.id);state.thread.title=title;
+      await supabase.from("pca_threads").update({title,updated_at:new Date().toISOString()}).eq("id",threadId);state.thread.title=title;
     }
-    const {data,error}=await supabase.functions.invoke("plumecoreai",{body:{action:"discuss",threadId:state.thread.id,prompt}});
+    const action=branchId?"branch_followup":"discuss";
+    const body={action,threadId,prompt};
+    if(branchId)body.branchId=branchId;
+    const {data,error}=await supabase.functions.invoke("plumecoreai",{body});
     if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
-    await selectProject(state.project.id);await selectThread(state.thread.id);await loadUsage();toast("AI 討論完成，已選出建議執行者。");
-  }catch(error){toast(error.message||"AI 討論失敗。",true);await selectThread(state.thread.id);await loadUsage();}
-  finally{state.busy=false;$("#sendButton").disabled=false;$("#promptInput").disabled=false;$("#thinkingPanel").hidden=true;$("#promptInput").focus();}
+    await selectThread(threadId,branchId);await loadUsage();
+    toast(branchId?"子討論已更新，三個 AI 已重新檢查先前結論。":"AI 討論完成，已產生提案、審查與決策紀錄。");
+  }catch(error){toast(error.message||"AI 討論失敗。",true);await selectThread(threadId,branchId);await loadUsage();}
+  finally{stopLiveUpdates();state.busy=false;$("#sendButton").disabled=false;$("#promptInput").disabled=false;$("#thinkingPanel").hidden=true;$("#promptInput").focus();}
 }
 async function createProject(event){
   event.preventDefault();$("#projectError").hidden=true;
