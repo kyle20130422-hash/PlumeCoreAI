@@ -14,11 +14,12 @@ PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets 
 
 1. User signs in and creates a project.
 2. OpenAI, Gemini, and OpenRouter each propose an approach.
-3. The configured models review all proposals and vote for an execution model.
-4. PlumeCoreAI records the selected model and any modification requests.
-5. The user can approve or reject each modification request.
+3. The configured models review all proposals, identify unresolved disagreements, and vote for an execution model.
+4. When a model finds a core issue unresolved, PlumeCoreAI opens a saved subdiscussion thread where the models debate it for up to two rounds.
+5. Users can open any subdiscussion and ask the models to revisit earlier conclusions; each reply is stored as a separate message.
+6. PlumeCoreAI records the selected model and any modification requests.
 
-The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A full round can make up to six provider requests.
+The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A normal round uses up to six provider requests. When an AI requests a subdiscussion, that thread can add up to six more provider requests; each user-requested continuation is charged as another discussion against the daily quota.
 
 ### Important current limitation
 
