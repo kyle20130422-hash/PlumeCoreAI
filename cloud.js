@@ -241,7 +241,11 @@ async function refreshLiveDiscussion(threadId) {
       supabase.from("pca_discussion_branches").select("*").eq("thread_id",threadId).order("created_at",{ascending:true})
     ]);
     if(m.error||b.error)return;
-    state.messages=m.data||[];state.branches=b.data||[];
+    const previousBranchIds=new Set(state.branches.map(x=>x.id));
+    const incomingBranches=b.data||[];
+    const newlyOpened=incomingBranches.find(x=>!previousBranchIds.has(x.id));
+    state.messages=m.data||[];state.branches=incomingBranches;
+    if(newlyOpened&&state.busy&&!state.activeBranchId)state.activeBranchId=newlyOpened.id;
     if(state.activeBranchId&&!state.branches.some(x=>x.id===state.activeBranchId))state.activeBranchId=null;
     renderBranches();renderMessages();updateThinkingStatus();
   }finally{state.pollBusy=false;}
