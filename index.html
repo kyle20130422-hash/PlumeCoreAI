@@ -30,17 +30,21 @@
       <div class="auth-form-wrap">
         <div class="eyebrow">WELCOME</div>
         <h2 id="authTitle">登入工作區</h2>
-        <p id="authSubtitle">登入後即可建立專案並開始 AI 討論。</p>
+        <p id="authSubtitle">使用 Google 帳戶快速登入；首次登入會自動建立 PlumeCoreAI 帳號。</p>
+        <button id="googleSignInButton" class="google-button full-button" type="button">
+          <span class="google-g" aria-hidden="true">G</span>
+          <span>使用 Google 帳戶登入</span>
+        </button>
+        <div class="auth-divider"><span>或使用既有帳號</span></div>
         <form id="authForm">
-          <label for="authEmail">電子郵件</label>
+          <label for="authEmail">既有帳號電子郵件</label>
           <input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com">
           <label for="authPassword">密碼</label>
-          <input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 個字元">
-          <button id="authSubmit" class="primary-button full-button" type="submit">登入</button>
+          <input id="authPassword" type="password" autocomplete="current-password" required placeholder="輸入既有帳號密碼">
+          <button id="authSubmit" class="primary-button full-button" type="submit">使用電子郵件登入</button>
         </form>
         <div id="authError" class="inline-error" role="alert" hidden></div>
-        <p class="auth-switch"><span id="authSwitchText">還沒有帳號？</span> <button id="authModeToggle" class="text-button" type="button">建立帳號</button></p>
-        <p class="auth-privacy">平台提供 AI 服務。請勿輸入密碼、API Key 或其他私人憑證作為提示詞。</p>
+        <p class="auth-privacy">新使用者請使用 Google 登入。電子郵件登入僅供既有帳號使用。請勿輸入 API Key 或其他私人憑證作為提示詞。</p>
       </div>
     </section>
   </main>
