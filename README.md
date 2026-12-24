@@ -29,6 +29,7 @@ The current cloud milestone provides project records, AI discussion, cross-revie
 - OpenAI, Gemini, and OpenRouter API keys belong in **Supabase Dashboard → Edge Functions → Secrets**.
 - Never put model API keys in this public GitHub repository, HTML, JavaScript, prompts, or browser storage.
 - `cloud-config.js` contains only the Tokyo Supabase project URL and browser-safe Publishable Key. Never put AI provider keys or Supabase Secret Keys in that file.
+- Google OAuth Client ID and Client Secret are configured in Supabase Auth → Providers → Google, not in the public repository.
 - Supabase tables use Row Level Security to isolate each user's projects, discussions, messages, and requests.
 - The Edge Function validates the signed-in user and applies a server-side usage limit.
 
