@@ -6,11 +6,12 @@ This repository now contains a static GitHub Pages client and a Supabase Edge Fu
 
 The following resources have already been created in the dedicated Tokyo Supabase project `zoercctgkiixuxkjjxpq` (`ap-northeast-1`):
 
-- Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`.
+- Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`, and `pca_discussion_branches`.
+- Subdiscussion branches have their own ownership policy; each message can be linked to a branch through `pca_messages.branch_id`.
 - Row Level Security policies that scope user records to `auth.uid()`.
 - Edge Function: `plumecoreai`, with JWT verification enabled.
 - Atomic daily discussion quota function: `pca_consume_discussion`.
-- Default limit: 3 complete discussions per user per UTC day.
+- Default limit: 3 user-started discussions or subdiscussion continuations per user per UTC day.
 
 This is a dedicated PlumeCoreAI project. It does not reuse or modify the database tables in the older Supabase projects.
 
