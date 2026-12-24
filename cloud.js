@@ -16,33 +16,38 @@ function showAuth(message = "") {
   $("#authError").textContent = message; $("#authError").hidden = !message;
 }
 function escapeText(value) { return String(value ?? ""); }
-function setAuthMode(mode) {
-  state.authMode = mode; const signup = mode === "signup";
-  $("#authTitle").textContent = signup ? "建立帳號" : "登入工作區";
-  $("#authSubtitle").textContent = signup ? "建立帳號後即可開始你的第一個 AI 專案。" : "登入後即可建立專案並開始 AI 討論。";
-  $("#authSubmit").textContent = signup ? "建立帳號" : "登入";
-  $("#authPassword").autocomplete = signup ? "new-password" : "current-password";
-  $("#authSwitchText").textContent = signup ? "已經有帳號？" : "還沒有帳號？";
-  $("#authModeToggle").textContent = signup ? "返回登入" : "建立帳號";
-  $("#authError").hidden = true;
-}
 async function readableError(error) {
   try { const data = await error.context.json(); return new Error(data.error || error.message); }
   catch { return new Error(error.message || "請求失敗。"); }
+}
+function appRedirectUrl() {
+  return new URL("./", window.location.href).href;
+}
+async function handleGoogleAuth() {
+  const button = $("#googleSignInButton");
+  button.disabled = true;
+  $("#authError").hidden = true;
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: appRedirectUrl(),
+        queryParams: { access_type: "offline", prompt: "select_account" }
+      }
+    });
+    if (error) throw error;
+  } catch (error) {
+    showAuth(error.message || "Google 登入啟動失敗。請確認 Supabase 已啟用 Google Provider。");
+    button.disabled = false;
+  }
 }
 async function handleAuth(event) {
   event.preventDefault(); $("#authSubmit").disabled = true; $("#authError").hidden = true;
   const email = $("#authEmail").value.trim(), password = $("#authPassword").value;
   try {
-    if (state.authMode === "signup") {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      if (!data.session) showAuth("帳號已建立。請到電子郵件收取驗證連結，完成驗證後再登入。");
-      else await enterWorkspace(data.user);
-    } else {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error; await enterWorkspace(data.user);
-    }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    await enterWorkspace(data.user);
   } catch (error) { showAuth(error.message || "登入失敗。"); }
   finally { $("#authSubmit").disabled = false; }
 }
@@ -204,7 +209,7 @@ async function createProject(event){
 }
 function bind(){
   $("#authForm").addEventListener("submit",handleAuth);
-  $("#authModeToggle").addEventListener("click",()=>setAuthMode(state.authMode==="login"?"signup":"login"));
+  $("#googleSignInButton").addEventListener("click",handleGoogleAuth);
   $("#signOutButton").addEventListener("click",async()=>{await supabase.auth.signOut();state.user=null;showAuth();});
   $("#newProjectButton").addEventListener("click",()=>$("#projectDialog").showModal());
   $("#emptyCreateProject").addEventListener("click",()=>$("#projectDialog").showModal());
