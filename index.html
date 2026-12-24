@@ -96,8 +96,9 @@
               <button class="prompt-chip" data-prompt="請根據我的需求提出技術方案，列出風險與實作順序。">規劃技術方案</button>
             </div>
           </div>
+          <div id="branchList" class="branch-list" hidden></div>
           <div id="messageList" class="message-list" hidden></div>
-          <div id="thinkingPanel" class="thinking-panel" hidden><span class="thinking-spinner"></span><div><strong>AI 討論進行中</strong><small>各模型正在提出方案與審查彼此的意見。這一輪會呼叫多次 API。</small></div></div>
+          <div id="thinkingPanel" class="thinking-panel" hidden><span class="thinking-spinner"></span><div><strong>AI 討論進行中</strong><small id="thinkingStatus">正在等待 AI 發言…</small></div></div>
           <form id="composerForm" class="composer" hidden>
             <textarea id="promptInput" rows="2" maxlength="12000" placeholder="描述你想完成的專案或問題…"></textarea>
             <div class="composer-footer"><span>Enter 傳送 · Shift + Enter 換行</span><button id="sendButton" class="primary-button" type="submit">開始討論 <b>↑</b></button></div>
@@ -121,7 +122,7 @@
             <div class="rail-section-title">修改申請 <span id="requestCount">0</span></div>
             <div id="requestList" class="request-list"><div class="executor-empty">其他 AI 發現問題時，會在這裡提出修改申請。</div></div>
           </section>
-          <div class="workflow-note"><strong>工作流程</strong><p>需求 → 提案 → 交叉審查 → 選出執行者 → 修改申請</p><small>目前版本提供討論與審查；尚未具備直接讀寫 GitHub Repository 或執行專案的能力。</small></div>
+          <div class="workflow-note"><strong>工作流程</strong><p>需求 → 提案 → 交叉審查 → 延伸子討論 → 決策</p><small>每一則 AI 發言會即時顯示並保存；目前仍未具備直接讀寫 GitHub Repository 或執行專案的能力。</small></div>
         </aside>
       </div>
     </section>
