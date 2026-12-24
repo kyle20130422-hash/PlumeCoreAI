@@ -80,9 +80,12 @@ async function modelList(id) {
   if (id === "gemini") return (data.models || []).filter(x => (x.supportedGenerationMethods || []).includes("generateContent")).map(x => x.name.replace(/^models\//, ""));
   return (data.data || []).map(x => x.id).filter(Boolean).slice(0, 250);
 }
-async function addMessage(db, uid, tid, role, speaker, content, metadata) {
-  const { error } = await db.from("pca_messages").insert({ user_id: uid, thread_id: tid, role, speaker, content, metadata: metadata || {} });
+async function addMessage(db, uid, tid, role, speaker, content, metadata, branchId = null) {
+  const row = { user_id: uid, thread_id: tid, role, speaker, content, metadata: metadata || {} };
+  if (branchId) row.branch_id = branchId;
+  const { data, error } = await db.from("pca_messages").insert(row).select("id").single();
   if (error) throw error;
+  return data.id;
 }
 function voteOf(text) {
   return String(text).match(/EXECUTOR_VOTE:\s*(openai|gemini|openrouter)\b/i)?.[1]?.toLowerCase() || "";
@@ -96,6 +99,18 @@ function changeOf(text) {
     proposed_change: (String(text).match(/SUGGESTION:\s*([\s\S]*?)(?=\n[A-Z_]+:|$)/i)?.[1] || "").trim().slice(0, 5000)
   };
 }
+function discussionOf(text) {
+  const required = String(text).match(/DISCUSSION_REQUIRED:\s*(YES|NO)\b/i)?.[1]?.toUpperCase();
+  if (required !== "YES") return null;
+  const topic = (String(text).match(/DISCUSSION_TOPIC:\s*(.+)/i)?.[1] || "").trim().slice(0, 180);
+  const reason = (String(text).match(/DISCUSSION_REASON:\s*(.+)/i)?.[1] || "").trim().slice(0, 1800);
+  if (!topic) return null;
+  return { topic, reason };
+}
+function branchStatusOf(text) {
+  return String(text).match(/BRANCH_STATUS:\s*(RESOLVED|UNRESOLVED)\b/i)?.[1]?.toUpperCase() || "";
+}
+
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
@@ -128,7 +143,7 @@ Deno.serve(async (req) => {
     try { return reply({ models: await modelList(body.provider) }, 200, ch); }
     catch (e) { return reply({ error: e.message || "讀取模型清單失敗。" }, 502, ch); }
   }
-  if (body.action && body.action !== "discuss") return reply({ error: "不支援的操作。" }, 400, ch);
+  if (body.action && !["discuss", "branch_followup"].includes(body.action)) return reply({ error: "不支援的操作。" }, 400, ch);
 
   const tid = String(body.threadId || "");
   const prompt = String(body.prompt || "").trim().slice(0, 12000);
@@ -152,6 +167,40 @@ Deno.serve(async (req) => {
   const { data: previous } = await db.from("pca_messages").select("role,speaker,content").eq("thread_id", tid).eq("user_id", user.id).order("created_at", { ascending: false }).limit(12);
   const history = (previous || []).reverse().map(x => (x.speaker || x.role) + "：" + String(x.content).slice(0, 1400)).join("\n\n");
   const context = ["專案名稱：" + project.name, project.description ? "專案說明：" + project.description : "", project.repo_url ? "GitHub Repository：" + project.repo_url : "", "限制：目前只有使用者提供的資訊，不能假裝已讀取 Repository 內部檔案。"].filter(Boolean).join("\n");
+  if (body.action === "branch_followup") {
+    const branchId = String(body.branchId || "");
+    const { data: branch, error: branchError } = await db.from("pca_discussion_branches")
+      .select("*").eq("id", branchId).eq("thread_id", tid).eq("user_id", user.id).maybeSingle();
+    if (branchError || !branch) return reply({ error: "找不到這個子討論串，或你沒有存取權限。" }, 404, ch);
+    const { data: priorBranchMessages } = await db.from("pca_messages").select("speaker,content,metadata")
+      .eq("branch_id", branchId).eq("user_id", user.id).order("created_at", { ascending: true }).limit(24);
+    const branchHistory = (priorBranchMessages || []).map(x => (x.speaker || "AI") + "：" + String(x.content).slice(0, 1600)).join("\n\n");
+    await addMessage(db, user.id, tid, "user", "使用者", prompt, { stage: "branch_followup" }, branchId);
+    const branchRound = Number(branch.round_count || 0) + 1;
+    const branchSystem = "你正在 PlumeCoreAI 的既有子討論串中繼續討論。請先檢查前面所有 AI 與使用者的發言，指出哪些先前結論不充分、哪些理由需要修正，再提出更新後的判斷。不要只重複舊答案。使用繁體中文，引用具體分歧與理由。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED，並提供清楚的更新建議。不得聲稱已修改檔案或執行測試。";
+    const branchPrompt = context + "\n\n子討論串：" + branch.title + "\n議題：" + branch.topic + "\n建立原因：" + branch.reason +
+      "\n\n先前討論：\n" + branchHistory + "\n\n使用者本次追問：\n" + prompt;
+    const continued = await Promise.allSettled(ORDER.map(async id => {
+      const content = await ask(id, branchSystem, branchPrompt, 420);
+      await addMessage(db, user.id, tid, "agent", CATALOG[id].label, content,
+        { stage: "branch", provider: id, branch_round: branchRound }, branchId);
+      return { provider: id, content };
+    }));
+    const replies = continued.filter(x => x.status === "fulfilled").map(x => x.value);
+    const errors = continued.map((x, i) => x.status === "rejected" ? { provider: ORDER[i], error: String(x.reason?.message || x.reason).slice(0, 500) } : null).filter(Boolean);
+    if (replies.length < 2) return reply({ error: "子討論串中至少需要兩個 AI 成功回覆。", errors }, 502, ch);
+    const resolved = replies.filter(x => branchStatusOf(x.content) === "RESOLVED").length;
+    const status = resolved >= 2 ? "resolved" : "reopened";
+    await db.from("pca_discussion_branches").update({
+      round_count: branchRound, status, updated_at: new Date().toISOString()
+    }).eq("id", branchId).eq("user_id", user.id);
+    await addMessage(db, user.id, tid, "system", "子討論主持",
+      "第 " + branchRound + " 輪子討論已完成。\n" +
+      (status === "resolved" ? "多數 AI 認為目前已有足夠共識。" : "目前仍有未解決問題；此子討論串保持開啟，可以繼續追問。"),
+      { stage: "branch_update", branch_round: branchRound, branch_status: status }, branchId);
+    return reply({ ok: true, branchId, replies, errors, status, round: branchRound }, 200, ch);
+  }
+
   await addMessage(db, user.id, tid, "user", "使用者", prompt, { stage: "request" });
 
   const proposalPrompt = "專案資訊：\n" + context + "\n\n近期討論：\n" + history + "\n\n本次需求：\n" + prompt;
@@ -166,20 +215,83 @@ Deno.serve(async (req) => {
   if (proposals.length < 2) return reply({ error: "至少需要兩個 AI 成功提出方案，本次討論未完成。", proposalErrors }, 502, ch);
 
   const proposalPack = proposals.map(x => "【" + CATALOG[x.provider].label + " 提案】\n" + x.content).join("\n\n");
-  const reviewSystem = "你是獨立審查 AI，請審查全部提案，不要偏袒自己。指出缺陷、遺漏與風險，最後選出最適合實作的模型。最後必須輸出一行：EXECUTOR_VOTE: openai 或 gemini 或 openrouter。若有必須修改項目，再輸出：MODIFICATION_REQUEST: 一句話摘要；REASON: 原因；SUGGESTION: 建議改法。沒有則輸出 MODIFICATION_REQUEST: NONE。不能聲稱已改檔或測試。使用繁體中文。";
+  const reviewSystem = "你是獨立審查 AI，請審查全部提案，不要偏袒自己。指出缺陷、遺漏與風險，最後選出最適合實作的模型。最後必須輸出一行：EXECUTOR_VOTE: openai 或 gemini 或 openrouter。若有必須修改項目，再輸出：MODIFICATION_REQUEST: 一句話摘要；REASON: 原因；SUGGESTION: 建議改法。沒有則輸出 MODIFICATION_REQUEST: NONE。若核心問題仍未釐清、方案存在重大分歧或結論過於草率，請要求建立一個獨立子討論串，並輸出 DISCUSSION_REQUIRED: YES、DISCUSSION_TOPIC: 議題標題、DISCUSSION_REASON: 為何需要再討論；否則輸出 DISCUSSION_REQUIRED: NO。不要為了增加輪數而製造無意義分支。不能聲稱已改檔或測試。使用繁體中文。";
   const round2 = await Promise.allSettled(proposals.map(async own => {
     const content = await ask(own.provider, reviewSystem, context + "\n\n使用者需求：\n" + prompt + "\n\n全部提案：\n" + proposalPack + "\n\n請選擇最適合的執行者並說明理由。", 400);
-    await addMessage(db, user.id, tid, "agent", CATALOG[own.provider].label, content, { stage: "review", provider: own.provider });
-    return { provider: own.provider, content };
+    const messageId = await addMessage(db, user.id, tid, "agent", CATALOG[own.provider].label, content, { stage: "review", provider: own.provider });
+    return { provider: own.provider, content, messageId };
   }));
   const reviews = round2.filter(x => x.status === "fulfilled").map(x => x.value);
   const reviewErrors = round2.map((x, i) => x.status === "rejected" ? { provider: proposals[i].provider, error: String(x.reason?.message || x.reason).slice(0, 700) } : null).filter(Boolean);
   const available = proposals.map(x => x.provider);
-  const counts = { openai: 0, gemini: 0, openrouter: 0 };
-  for (const review of reviews) {
-    const v = voteOf(review.content);
-    if (available.includes(v)) counts[v]++;
+  const branchResults = [];
+  const branchCandidates = reviews.map(review => ({ review, proposal: discussionOf(review.content) }))
+    .filter(x => x.proposal).slice(0, 1);
+
+  for (const candidate of branchCandidates) {
+    const { review, proposal } = candidate;
+    const { data: branch, error: branchCreateError } = await db.from("pca_discussion_branches").insert({
+      thread_id: tid, user_id: user.id, parent_message_id: review.messageId,
+      title: proposal.topic, topic: proposal.topic, reason: proposal.reason, status: "open", round_count: 0
+    }).select("*").single();
+    if (branchCreateError || !branch) continue;
+    branchResults.push(branch);
+    await addMessage(db, user.id, tid, "system", "AI 討論主持",
+      "AI 審查發現一個需要進一步釐清的問題，已建立子討論串：「" + branch.title + "」。三個 AI 將回到這個議題交換意見，再把結果帶回主討論。",
+      { stage: "branch_opened", branch_id: branch.id, title: branch.title });
+
+    let priorRound = [];
+    let finalRound = [];
+    for (let roundNo = 1; roundNo <= 2; roundNo++) {
+      const branchSystem = roundNo === 1
+        ? "你正在參與一個由 AI 主動建立的子討論串。請針對指定議題直接辯論，不要只附和其他 AI。逐一檢查原提案的假設、風險與可行性，提出證據與具體修正。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED。若你改變執行者建議，也輸出 EXECUTOR_VOTE: openai、gemini 或 openrouter。使用繁體中文。"
+        : "這是同一子討論串的第二輪。請逐一回應第一輪各 AI 的論點，指出你接受或反對的內容，並修正你先前不夠好的判斷。不要重複第一輪。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED；並重新確認 EXECUTOR_VOTE: openai、gemini 或 openrouter。使用繁體中文。";
+      const branchPrompt = context + "\n\n原始需求：\n" + prompt + "\n\n子討論議題：" + branch.title +
+        "\n建立原因：" + branch.reason + "\n\n原始提案與審查摘要：\n" +
+        proposalPack + "\n\n先前子討論發言：\n" +
+        priorRound.map(x => "【" + CATALOG[x.provider].label + "】\n" + x.content).join("\n\n") +
+        "\n\n目前是第 " + roundNo + " 輪。請提出新的判斷與修正。";
+      const results = await Promise.allSettled(available.map(async id => {
+        const content = await ask(id, branchSystem, branchPrompt, 360);
+        await addMessage(db, user.id, tid, "agent", CATALOG[id].label, content,
+          { stage: "branch", provider: id, branch_round: roundNo }, branch.id);
+        return { provider: id, content };
+      }));
+      const successful = results.filter(x => x.status === "fulfilled").map(x => x.value);
+      if (roundNo === 1) priorRound = successful;
+      if (roundNo === 2) finalRound = successful;
+      if (successful.length < 2) break;
+    }
+    const resolvedCount = finalRound.filter(x => branchStatusOf(x.content) === "RESOLVED").length;
+    const branchStatus = resolvedCount >= 2 ? "resolved" : "reopened";
+    const branchRoundCount = finalRound.length ? 2 : (priorRound.length ? 1 : 0);
+    await db.from("pca_discussion_branches").update({
+      round_count: branchRoundCount, status: branchStatus, updated_at: new Date().toISOString()
+    }).eq("id", branch.id).eq("user_id", user.id);
+    const branchSummary = "子討論串「" + branch.title + "」已進行 " + branchRoundCount +
+      " 輪。\n" + (branchStatus === "resolved" ? "多數 AI 判定已形成足夠共識。" : "仍有未解決的分歧，子討論串保持開啟，可繼續追問。") +
+      "\n\n" + finalRound.map(x => "【" + CATALOG[x.provider].label + "】\n" + x.content).join("\n\n");
+    await addMessage(db, user.id, tid, "system", "子討論結論", branchSummary,
+      { stage: "branch_decision", branch_status: branchStatus }, branch.id);
+    branchResults[branchResults.length - 1] = { ...branch, status: branchStatus, round_count: branchRoundCount };
   }
+
+  const finalVoteByProvider = {};
+  for (const review of reviews) {
+    const vote = voteOf(review.content);
+    if (available.includes(vote)) finalVoteByProvider[review.provider] = vote;
+  }
+  for (const branch of branchResults) {
+    const { data: finalMessages } = await db.from("pca_messages").select("content,metadata")
+      .eq("branch_id", branch.id).eq("user_id", user.id);
+    for (const message of (finalMessages || []).filter(x => x.metadata?.stage === "branch" && Number(x.metadata?.branch_round) === 2)) {
+      const provider = message.metadata?.provider;
+      const vote = voteOf(message.content);
+      if (available.includes(provider) && available.includes(vote)) finalVoteByProvider[provider] = vote;
+    }
+  }
+  const counts = { openai: 0, gemini: 0, openrouter: 0 };
+  Object.values(finalVoteByProvider).forEach(vote => { if (counts[vote] !== undefined) counts[vote]++; });
   const maxVotes = Math.max(...available.map(id => counts[id]));
   const tied = available.filter(id => counts[id] === maxVotes);
   const executor = ["openrouter", "openai", "gemini"].find(id => tied.includes(id)) || available[0];
@@ -206,6 +318,6 @@ Deno.serve(async (req) => {
     ok: true, executor, executorLabel: CATALOG[executor].label, votes: counts,
     proposals: proposals.map(x => ({ provider: x.provider, label: CATALOG[x.provider].label, content: x.content })),
     reviews: reviews.map(x => ({ provider: x.provider, label: CATALOG[x.provider].label, content: x.content })),
-    changeRequests: requests, proposalErrors, reviewErrors, dailyLimit: LIMIT, message: conclusion
+    changeRequests: requests, branches: branchResults, proposalErrors, reviewErrors, dailyLimit: LIMIT, message: conclusion
   }, 200, ch);
 });
