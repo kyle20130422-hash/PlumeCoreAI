@@ -14,6 +14,42 @@ The following resources have already been created in the dedicated Tokyo Supabas
 
 This is a dedicated PlumeCoreAI project. It does not reuse or modify the database tables in the older Supabase projects.
 
+## Google sign-in setup
+
+The cloud login screen uses Google as the primary sign-in method. First-time Google users are created automatically when new sign-ups are allowed in Supabase Auth. Password sign-in remains available for existing email/password accounts; new email/password registration is not shown in the site UI.
+
+1. Open the [Google Auth Platform Clients page](https://console.cloud.google.com/auth/clients) and create an OAuth Client ID.
+2. Choose **Web application**.
+3. Add this under **Authorized JavaScript origins**:
+
+```
+https://kyle20130422-hash.github.io
+```
+
+4. Add this under **Authorized redirect URIs**:
+
+```
+https://zoercctgkiixuxkjjxpq.supabase.co/auth/v1/callback
+```
+
+5. Copy the OAuth **Client ID** and **Client Secret**.
+6. Open [Supabase Authentication → Providers → Google](https://supabase.com/dashboard/project/zoercctgkiixuxkjjxpq/auth/providers?provider=Google), enable Google, paste the Client ID and Client Secret, and save.
+7. In [Authentication → URL Configuration](https://supabase.com/dashboard/project/zoercctgkiixuxkjjxpq/auth/url-configuration), set the Site URL to:
+
+```
+https://kyle20130422-hash.github.io/PlumeCoreAI/
+```
+
+Add this Redirect URL:
+
+```
+https://kyle20130422-hash.github.io/PlumeCoreAI/**
+```
+
+For an initial private test, set the Google OAuth audience to **External** and add the intended test accounts as test users. Before opening sign-in to everyone, complete Google's publishing and branding requirements. The app passes the GitHub Pages URL as the OAuth redirect destination.
+
+Google sign-in makes mass account creation less convenient, but it is not a complete bot defense. Consider enabling Supabase CAPTCHA and reviewing Auth rate limits before public launch. CAPTCHA setup also requires a provider site key, secret, and frontend token integration; do not enable the dashboard toggle before that integration is configured.
+
 ## 1. Add the public Supabase client key
 
 Open the Supabase Dashboard for this project:
