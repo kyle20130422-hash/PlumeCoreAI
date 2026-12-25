@@ -156,6 +156,7 @@ function renderBranches() {
 
 function renderRichText(host, value) {
   const lines=String(value||"").replace(/\r/g,"").split("\n");
+  const backtickFence=String.fromCharCode(96).repeat(3);
   let list=null, listType="", codeLines=null;
   const closeList=()=>{list=null;listType="";};
   const addText=(node,text)=>{
@@ -167,7 +168,7 @@ function renderRichText(host, value) {
     });
   };
   for(const line of lines){
-    if(line.trim().startsWith("~~~")){
+    if(line.trim().startsWith("~~~")||line.trim().startsWith(backtickFence)){
       closeList();
       if(codeLines===null)codeLines=[];
       else{
@@ -201,7 +202,9 @@ function renderRichText(host, value) {
 
 function renderMessages() {
   const visibleMessages=state.messages.filter(m=>state.activeBranchId ? m.branch_id===state.activeBranchId : !m.branch_id);
-  const has=visibleMessages.length>0; $("#discussionEmpty").hidden=state.messages.length>0; $("#messageList").hidden=!has; const host=$("#messageList"); host.replaceChildren();
+  const has=visibleMessages.length>0; $("#discussionEmpty").hidden=state.messages.length>0; $("#messageList").hidden=!has; const host=$("#messageList");
+  const wasNearBottom=host.scrollHeight-host.scrollTop-host.clientHeight<100;
+  host.replaceChildren();
   const labels={request:"你的需求",proposal:"獨立提案",review:"交叉審查",decision:"決策紀錄",branch_opened:"建立子討論",branch:"子討論",branch_decision:"子討論結論",branch_followup:"子討論追問",branch_update:"子討論更新",repo_context:"讀取專案",repo_read_error:"讀取失敗",assistant_response:"協作答覆",assistant_response_error:"答覆未完成",branch_assistant_response:"子討論整理"};
   visibleMessages.forEach(m=>{
     const article=document.createElement("article"); article.className="message-entry "+m.role+" stage-"+(m.metadata?.stage||"");
@@ -220,7 +223,7 @@ function renderMessages() {
     const content=document.createElement("div");content.className="message-body rich-message";renderRichText(content,m.content);
     article.append(head,content);host.append(article);
   });
-  host.scrollTop=host.scrollHeight;
+  if(wasNearBottom)host.scrollTop=host.scrollHeight;
   const conclusion=[...state.messages].reverse().find(m=>m.metadata?.stage==="decision");
   if(conclusion?.metadata?.executor_provider){
     const id=conclusion.metadata.executor_provider, p=state.providers.find(x=>x.id===id);
@@ -395,9 +398,10 @@ async function sendPrompt(event){
     if(branchId)body.branchId=branchId;
     const {data,error}=await supabase.functions.invoke("plumecoreai",{body});
     if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
-    await selectThread(threadId,branchId);await loadUsage();
+    if(state.thread?.id===threadId)await selectThread(threadId,branchId);
+    await loadUsage();
     toast(branchId?"子討論已更新，AI 已重新檢查先前結論並整理答覆。":"AI 已完成分析、交叉審查與整合答覆。");
-  }catch(error){toast(error.message||"AI 討論失敗。",true);await selectThread(threadId,branchId);await loadUsage();}
+  }catch(error){toast(error.message||"AI 討論失敗。",true);if(state.thread?.id===threadId)await selectThread(threadId,branchId);await loadUsage();}
   finally{stopLiveUpdates();state.busy=false;$("#sendButton").disabled=false;$("#promptInput").disabled=false;$("#thinkingPanel").hidden=true;$("#promptInput").focus();}
 }
 async function openProjectSettings(){
