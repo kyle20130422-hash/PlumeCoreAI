@@ -82,7 +82,73 @@ async function modelList(id) {
   return (data.data || []).map(x => x.id).filter(Boolean).slice(0, 250);
 }
 
-async function fetchPublicRepoContext(repoUrl) {
+
+async function decryptGithubToken(value) {
+  const clientSecret = Deno.env.get("GITHUB_APP_CLIENT_SECRET") || "";
+  if (!clientSecret) throw new Error("GitHub App 尚未完成伺服器端設定。");
+  const [ivText, cipherText] = String(value || "").split(".");
+  if (!ivText || !cipherText) throw new Error("GitHub 連線憑證格式無效，請重新連結。");
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(clientSecret), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("PlumeCoreAI GitHub connection v1"), info: new TextEncoder().encode("AES-256-GCM token encryption") },
+    material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+  );
+  const fromBase64 = (value) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(ivText) }, key, fromBase64(cipherText));
+  return new TextDecoder().decode(plain);
+}
+async function encryptGithubToken(value) {
+  const clientSecret = Deno.env.get("GITHUB_APP_CLIENT_SECRET") || "";
+  if (!clientSecret) throw new Error("GitHub App 尚未完成伺服器端設定。");
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(clientSecret), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("PlumeCoreAI GitHub connection v1"), info: new TextEncoder().encode("AES-256-GCM token encryption") },
+    material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
+  const toBase64 = (bytes) => {
+    let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte); return btoa(binary);
+  };
+  return toBase64(iv) + "." + toBase64(new Uint8Array(cipher));
+}
+async function githubUserToken(admin, userId, installationId) {
+  if (!installationId) return "";
+  const { data: row, error } = await admin.from("pca_github_connections").select("*")
+    .eq("user_id", userId).eq("installation_id", installationId).maybeSingle();
+  if (error || !row) throw new Error("這個專案尚未連結對應的 GitHub App 安裝。請重新連結 GitHub。");
+  const expiresAt = row.access_expires_at ? Date.parse(row.access_expires_at) : 0;
+  if (!expiresAt || expiresAt > Date.now() + 120000) return await decryptGithubToken(row.access_token_ciphertext);
+  if (!row.refresh_token_ciphertext || !row.refresh_expires_at || Date.parse(row.refresh_expires_at) <= Date.now()) {
+    throw new Error("GitHub 連線已到期，請重新連結 GitHub。");
+  }
+  const refreshToken = await decryptGithubToken(row.refresh_token_ciphertext);
+  const form = new URLSearchParams({
+    client_id: Deno.env.get("GITHUB_APP_CLIENT_ID") || "",
+    client_secret: Deno.env.get("GITHUB_APP_CLIENT_SECRET") || "",
+    grant_type: "refresh_token",
+    refresh_token: refreshToken
+  });
+  const refreshed = await timedFetch("https://github.com/login/oauth/access_token", {
+    method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString()
+  }, 20000);
+  const data = await refreshed.json();
+  if (!refreshed.ok || !data.access_token) throw new Error("GitHub 連線更新失敗，請重新連結 GitHub。");
+  const expires = seconds => new Date(Date.now() + Number(seconds || 0) * 1000).toISOString();
+  const patch = {
+    access_token_ciphertext: await encryptGithubToken(data.access_token),
+    refresh_token_ciphertext: data.refresh_token ? await encryptGithubToken(data.refresh_token) : "",
+    access_expires_at: data.expires_in ? expires(data.expires_in) : null,
+    refresh_expires_at: data.refresh_token_expires_in ? expires(data.refresh_token_expires_in) : row.refresh_expires_at,
+    updated_at: new Date().toISOString()
+  };
+  const { error: updateError } = await admin.from("pca_github_connections").update(patch)
+    .eq("user_id", userId).eq("installation_id", installationId);
+  if (updateError) throw new Error("無法保存更新後的 GitHub 連線。");
+  return data.access_token;
+}
+
+async function fetchPublicRepoContext(repoUrl, token = '', expectedRepoId = null) {
   if (!repoUrl) return null;
   const parsed = new URL(repoUrl);
   if (parsed.protocol !== "https:" || parsed.hostname !== "github.com") throw new Error("只允許讀取 GitHub 公開 Repository。");
@@ -91,12 +157,13 @@ async function fetchPublicRepoContext(repoUrl) {
   const owner = parts[0];
   const rawName = parts[1];
   const name = rawName.toLowerCase().endsWith(".git") ? rawName.slice(0, -4) : rawName;
-  const apiHeaders = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "PlumeCoreAI" };
+  const apiHeaders = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "PlumeCoreAI", ...(token ? { "Authorization": "Bearer " + token } : {}) };
   const base = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name);
   const repoResponse = await timedFetch(base, { headers: apiHeaders }, 18000);
   if (!repoResponse.ok) throw new Error(repoResponse.status === 404 ? "Repository 不存在、不是公開專案，或網址錯誤。" : "GitHub Repository 資訊讀取失敗（HTTP " + repoResponse.status + "）。");
   const repoInfo = await repoResponse.json();
-  if (repoInfo.private) throw new Error("目前只支援公開 Repository；私有 Repository 需要另外授權 GitHub 帳號。");
+  if (repoInfo.private && !token) throw new Error("這是私有 Repository，請先連結有權限的 GitHub App 安裝。");
+  if (expectedRepoId && Number(repoInfo.id) !== Number(expectedRepoId)) throw new Error("Repository ID 與專案綁定資料不一致，請重新選擇 Repository。");
   const branch = repoInfo.default_branch || "main";
   const branchPath = branch.split("/").map(encodeURIComponent).join("/");
   const branchResponse = await timedFetch(base + "/branches/" + branchPath, { headers: apiHeaders }, 18000);
@@ -128,7 +195,7 @@ async function fetchPublicRepoContext(repoUrl) {
     const rawPath = file.path.split("/").map(encodeURIComponent).join("/");
     const rawUrl = "https://raw.githubusercontent.com/" + owner + "/" + name + "/" + branchPath + "/" + rawPath;
     try {
-      const response = await timedFetch(rawUrl, { headers: { "Accept": "text/plain" } }, 12000);
+      const response = await timedFetch(rawUrl, { headers: { "Accept": "text/plain", ...(token ? { "Authorization": "Bearer " + token } : {}) } }, 12000);
       if (!response.ok) return null;
       const body = (await response.text()).slice(0, 9000);
       return body.trim() ? { path: file.path, body } : null;
@@ -232,7 +299,7 @@ Deno.serve(async (req) => {
 
   const { data: thread } = await db.from("pca_threads").select("id,project_id,user_id,executor_provider").eq("id", tid).eq("user_id", user.id).maybeSingle();
   if (!thread) return reply({ error: "找不到這個討論，或你沒有存取權限。" }, 404, ch);
-  const { data: project } = await db.from("pca_projects").select("id,name,description,repo_url").eq("id", thread.project_id).eq("user_id", user.id).maybeSingle();
+  const { data: project } = await db.from("pca_projects").select("id,name,description,repo_url,github_installation_id,github_repo_id,github_default_branch").eq("id", thread.project_id).eq("user_id", user.id).maybeSingle();
   if (!project) return reply({ error: "找不到這個專案。" }, 404, ch);
 
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -248,10 +315,13 @@ Deno.serve(async (req) => {
   let repoContext = "";
   if (project.repo_url) {
     try {
-      repoSnapshot = await fetchPublicRepoContext(project.repo_url);
+      const githubToken = project.github_installation_id
+        ? await githubUserToken(admin, user.id, project.github_installation_id)
+        : "";
+      repoSnapshot = await fetchPublicRepoContext(project.repo_url, githubToken, project.github_repo_id || null);
       repoContext = repoSnapshot.content;
       await addMessage(db, user.id, tid, "system", "GitHub 專案讀取",
-        "已讀取公開 Repository " + repoSnapshot.fullName + "。預設分支：" + repoSnapshot.branch +
+        "已讀取 Repository " + repoSnapshot.fullName + "。預設分支：" + repoSnapshot.branch +
         "；提交版本：" + repoSnapshot.commitSha.slice(0, 12) + "；擷取檔案：" + repoSnapshot.fileCount + " 個。",
         { stage: "repo_context", repository: repoSnapshot.fullName, branch: repoSnapshot.branch, commit_sha: repoSnapshot.commitSha, file_count: repoSnapshot.fileCount });
     } catch (error) {
