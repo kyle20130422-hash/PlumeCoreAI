@@ -161,7 +161,7 @@ async function githubUserToken(admin, userId, installationId) {
 async function fetchPublicRepoContext(repoUrl, token = '', expectedRepoId = null) {
   if (!repoUrl) return null;
   const parsed = new URL(repoUrl);
-  if (parsed.protocol !== "https:" || parsed.hostname !== "github.com") throw new Error("只允許讀取 GitHub 公開 Repository。");
+  if (parsed.protocol !== "https:" || parsed.hostname !== "github.com") throw new Error("只允許讀取 github.com 上的 Repository。");
   const parts = parsed.pathname.split("/").filter(Boolean);
   if (parts.length !== 2) throw new Error("GitHub Repository 網址格式不正確。");
   const owner = parts[0];
@@ -603,7 +603,7 @@ Deno.serve(async (req) => {
     availableParticipants.map(p => p.label + "：" + counts[p.id] + " 票").join("、") +
     (tied.length > 1 ? "\n平手處理：依使用者設定的席位順序決定。" : "") +
     "\n其他 AI 提出的修改申請：" + requests.length + " 件。\n" +
-    (repoSnapshot ? "本輪已讀取公開 Repository 的 " + repoSnapshot.fileCount + " 個檔案，版本 " + repoSnapshot.commitSha.slice(0, 12) + "。\n" : "") +
+    (repoSnapshot ? "本輪已讀取已授權的 GitHub Repository 的 " + repoSnapshot.fileCount + " 個檔案，版本 " + repoSnapshot.commitSha.slice(0, 12) + "。\n" : "") +
     "\n目前已完成分析、討論與方案整理；尚未修改 Repository 檔案，也沒有執行建置或測試。";
   await addMessage(db, user.id, tid, "system", "會議結論", conclusion, {
     stage: "decision", executor_provider: executor.provider,
