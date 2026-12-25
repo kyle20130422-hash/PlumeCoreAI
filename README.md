@@ -13,18 +13,18 @@ PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets 
 ### Discussion flow
 
 1. User signs in and creates a project.
-2. Every configured provider independently proposes an approach (at least two providers are required).
-3. The configured models review all proposals, identify unresolved disagreements, and vote for an execution model.
+2. Users choose 2–10 independent AI seats for each discussion. Every seat has its own provider and model selection; the same provider or exact model may be selected more than once.
+3. Every successful seat proposes independently. The selected seats review all proposals, identify unresolved disagreements, and vote for an execution seat by its unique seat ID. A duplicate provider/model still counts as a separate seat and vote.
 4. When a model finds a core issue unresolved, PlumeCoreAI opens a saved subdiscussion thread where the models debate it.
 5. The selected model synthesizes the proposals, reviews, and subdiscussion into a direct answer for the user.
 6. Users can continue any subdiscussion, and each reply is stored as a separate message.
 7. PlumeCoreAI records the decision and any modification requests.
 
-The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A base discussion uses up to three proposal calls, three review calls, and one final synthesis call (fewer when fewer providers are configured). An AI-created subdiscussion can add up to six more provider calls. Each user-requested continuation is charged as another discussion against the daily quota.
+Each user can choose between two and ten participants per discussion, including repeated provider/model selections. The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A base discussion can use up to 10 proposal calls, 10 review calls, and one final synthesis call (up to 21 calls before any subdiscussion). AI-created subdiscussions and user-requested continuations can add more calls. Provider rate limits, model availability, and API billing still apply independently to each selected seat. The browser stores the signed-in user’s participant-seat and model selections locally; provider API keys remain server-side.
 
 ### Important current limitation
 
-The current cloud milestone can read a bounded set of important files from a public GitHub repository (README, project manifests, and selected source files) and records the commit SHA used for analysis. Private repositories are not yet supported. It can discuss, review, create subdiscussions, and synthesize recommendations, but it still does **not** write project files, execute builds/tests, or automatically apply approved modifications. A future GitHub authorization and sandboxed execution layer is required for that.
+The current cloud milestone can read a bounded set of important files from an authorized public or private GitHub repository (after the user connects and grants the PlumeCoreAI GitHub App access), including the README, project manifests, and selected source files; it records the commit SHA used for analysis. It can discuss, review, create subdiscussions, and synthesize recommendations, but it still does **not** write project files, execute builds/tests, or automatically apply approved modifications. A separate write-permission and sandboxed execution milestone is still required for that.
 
 ## Cloud security
 
