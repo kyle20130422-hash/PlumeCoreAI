@@ -4,7 +4,7 @@ const config = window.PCLOUD_CONFIG || {};
 const SUPABASE_URL = config.url || "";
 const SUPABASE_PUBLISHABLE_KEY = config.publishableKey || "";
 const $ = (selector) => document.querySelector(selector);
-const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, authMode:"login" };
+const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
 let supabase = null;
 
 function toast(message, error = false) {
@@ -51,8 +51,17 @@ async function handleAuth(event) {
   } catch (error) { showAuth(error.message || "登入失敗。"); }
   finally { $("#authSubmit").disabled = false; }
 }
+function modelOverrideStorageKey(userId) { return "plumecoreai:model-overrides:" + userId; }
+function loadModelOverrides(userId) {
+  try {
+    const raw = localStorage.getItem(modelOverrideStorageKey(userId));
+    const value = raw ? JSON.parse(raw) : {};
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
 async function enterWorkspace(user) {
-  state.user = user; $("#bootScreen").hidden = true; $("#authView").hidden = true; $("#appView").hidden = false;
+  state.user = user; state.modelOverrides = loadModelOverrides(user.id);
+  $("#bootScreen").hidden = true; $("#authView").hidden = true; $("#appView").hidden = false;
   $("#accountEmail").textContent = user.email || "已登入"; $("#accountAvatar").textContent = (user.email || "U")[0].toUpperCase();
   await loadProjects(); await loadStatus(); await loadUsage();
 }
@@ -85,8 +94,10 @@ async function selectProject(id) {
 }
 function renderThreads() {
   const host=$("#threadList"); host.replaceChildren();
-  if (!state.threads.length) { host.innerHTML='<div class="empty-sidebar">尚無討論紀錄</div>'; return; }
-  state.threads.forEach(t => {
+  const needle=(state.threadSearch||"").trim().toLocaleLowerCase();
+  const rows=state.threads.filter(t=>!needle||(t.title||"").toLocaleLowerCase().includes(needle));
+  if (!rows.length) { host.innerHTML='<div class="empty-sidebar">'+(needle?"找不到符合的討論":"尚無討論紀錄")+'</div>'; return; }
+  rows.forEach(t => {
     const b=document.createElement("button"); b.type="button"; b.className="thread-item"+(state.thread?.id===t.id?" active":"");
     const title=document.createElement("strong"); title.textContent=t.title||"新的討論";
     const date=document.createElement("small"); date.textContent=new Date(t.updated_at).toLocaleDateString("zh-TW",{month:"numeric",day:"numeric"});
@@ -142,18 +153,72 @@ function renderBranches() {
     :"描述你想完成的專案或問題…";
 }
 
+
+function renderRichText(host, value) {
+  const lines=String(value||"").replace(/\r/g,"").split("\n");
+  let list=null, listType="", codeLines=null;
+  const closeList=()=>{list=null;listType="";};
+  const addText=(node,text)=>{
+    const chunks=String(text).split(/(\*\*[^*]+\*\*)/g);
+    chunks.forEach(chunk=>{
+      if(chunk.startsWith("**")&&chunk.endsWith("**")){
+        const strong=document.createElement("strong");strong.textContent=chunk.slice(2,-2);node.append(strong);
+      }else node.append(document.createTextNode(chunk));
+    });
+  };
+  for(const line of lines){
+    if(line.trim().startsWith("~~~")){
+      closeList();
+      if(codeLines===null)codeLines=[];
+      else{
+        const pre=document.createElement("pre");pre.className="rendered-code";
+        const code=document.createElement("code");code.textContent=codeLines.join("\n");pre.append(code);host.append(pre);codeLines=null;
+      }
+      continue;
+    }
+    if(codeLines!==null){codeLines.push(line);continue;}
+    if(!line.trim()){closeList();continue;}
+    const trimmed=line.trim();
+    if(trimmed.startsWith("### ")||trimmed.startsWith("## ")||trimmed.startsWith("# ")){
+      closeList();const heading=document.createElement(trimmed.startsWith("### ")? "h4":trimmed.startsWith("## ")? "h3":"h2");
+      addText(heading,trimmed.replace(/^#+\s*/,""));host.append(heading);continue;
+    }
+    const bullet=trimmed.startsWith("- ")||trimmed.startsWith("* ");
+    const numbered=/^\d+[.)]\s/.test(trimmed);
+    if(bullet||numbered){
+      const kind=bullet?"ul":"ol";
+      if(!list||listType!==kind){closeList();list=document.createElement(kind);host.append(list);listType=kind;}
+      const item=document.createElement("li");addText(item,trimmed.replace(bullet? /^[-*]\s+/ : /^\d+[.)]\s+/,""));list.append(item);continue;
+    }
+    closeList();
+    const p=document.createElement("p");addText(p,line);host.append(p);
+  }
+  if(codeLines!==null){
+    const pre=document.createElement("pre");pre.className="rendered-code";
+    const code=document.createElement("code");code.textContent=codeLines.join("\n");pre.append(code);host.append(pre);
+  }
+}
+
 function renderMessages() {
   const visibleMessages=state.messages.filter(m=>state.activeBranchId ? m.branch_id===state.activeBranchId : !m.branch_id);
   const has=visibleMessages.length>0; $("#discussionEmpty").hidden=state.messages.length>0; $("#messageList").hidden=!has; const host=$("#messageList"); host.replaceChildren();
-  const labels={request:"需求",proposal:"提案",review:"交叉審查",decision:"會議結論",branch_opened:"建立子討論",branch:"子討論",branch_decision:"子討論結論",branch_followup:"子討論追問",branch_update:"子討論更新"};
+  const labels={request:"你的需求",proposal:"獨立提案",review:"交叉審查",decision:"決策紀錄",branch_opened:"建立子討論",branch:"子討論",branch_decision:"子討論結論",branch_followup:"子討論追問",branch_update:"子討論更新",repo_context:"讀取專案",repo_read_error:"讀取失敗",assistant_response:"協作答覆",assistant_response_error:"答覆未完成",branch_assistant_response:"子討論整理"};
   visibleMessages.forEach(m=>{
     const article=document.createElement("article"); article.className="message-entry "+m.role+" stage-"+(m.metadata?.stage||"");
     const head=document.createElement("div"); head.className="message-head";
     const who=document.createElement("strong"); who.textContent=m.speaker||"AI";
     const stage=document.createElement("span"); stage.textContent=labels[m.metadata?.stage]||"訊息";
     const time=document.createElement("time"); time.textContent=new Date(m.created_at).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"});
-    head.append(who,stage,time); const content=document.createElement("pre"); content.className="message-body"; content.textContent=escapeText(m.content);
-    article.append(head,content); host.append(article);
+    const actions=document.createElement("div");actions.className="message-actions";
+    const copy=document.createElement("button");copy.type="button";copy.textContent="複製";copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(String(m.content||""));toast("已複製訊息。");}catch{toast("無法使用剪貼簿，請手動選取文字。",true);}});
+    const quote=document.createElement("button");quote.type="button";quote.textContent="引用追問";quote.addEventListener("click",()=>{
+      const excerpt=String(m.content||"").slice(0,1800).split("\n").map(x=>"> "+x).join("\n");
+      $("#promptInput").value="請針對以下討論內容進一步分析，指出你認同或不同意的部分，並給出修正或下一步：\n\n"+excerpt+"\n\n";
+      $("#promptInput").focus();
+    });
+    actions.append(copy,quote);head.append(who,stage,time,actions);
+    const content=document.createElement("div");content.className="message-body rich-message";renderRichText(content,m.content);
+    article.append(head,content);host.append(article);
   });
   host.scrollTop=host.scrollHeight;
   const conclusion=[...state.messages].reverse().find(m=>m.metadata?.stage==="decision");
@@ -192,16 +257,67 @@ async function updateRequest(id,status){
 async function loadStatus(){
   try{
     const {data,error}=await supabase.functions.invoke("plumecoreai",{body:{action:"status"}});
-    if(error)throw await readableError(error);state.providers=data.providers||[];state.dailyLimit=data.dailyLimit||3;renderProviders();
-  }catch(e){$("#providerList").innerHTML='<div class="service-warning">雲端 AI 尚未完成平台金鑰設定。</div>';$("#usageText").textContent="AI 服務待設定";}
+    if(error)throw await readableError(error);
+    state.providers=data.providers||[];state.readyCount=data.readyCount??state.providers.filter(x=>x.configured).length;
+    state.minimumParticipants=data.minimumParticipants||2;state.dailyLimit=data.dailyLimit||3;renderProviders();
+  }catch(e){$("#providerList").innerHTML='<div class="service-warning">雲端 AI 尚未完成平台金鑰設定。</div>';$("#providerCount").textContent="待設定";$("#usageText").textContent="AI 服務待設定";}
 }
 function renderProviders(){
   const host=$("#providerList");host.replaceChildren();
+  const ready=state.providers.filter(p=>p.configured);
+  $("#providerCount").textContent=ready.length+" / "+state.providers.length+" 可用";
   state.providers.forEach(p=>{
     const row=document.createElement("div");row.className="provider-row "+(p.configured?"configured":"missing");
     const dot=document.createElement("i"),copy=document.createElement("div"),name=document.createElement("strong"),model=document.createElement("small");
-    name.textContent=p.label;model.textContent=p.configured?p.model:"等待平台設定 Key";copy.append(name,model);row.append(dot,copy);host.append(row);
+    name.textContent=p.label;model.textContent=p.configured?(state.modelOverrides[p.id]||p.model):"平台未設定 API Key";
+    copy.append(name,model);row.append(dot,copy);host.append(row);
   });
+  if(ready.length<2){
+    const warning=document.createElement("div");warning.className="service-warning";
+    warning.textContent="至少設定兩個供應商的 API Key 才能開始 AI 協作。";host.append(warning);
+  }
+}
+async function openModelSettings(){
+  const dialog=$("#aiSettingsDialog"),host=$("#aiSettingsList"),errorNode=$("#aiSettingsError");
+  errorNode.hidden=true;host.replaceChildren();
+  const loading=document.createElement("div");loading.className="settings-loading";loading.textContent="正在向供應商讀取模型清單…";host.append(loading);
+  dialog.showModal();
+  const configured=state.providers.filter(p=>p.configured);
+  if(!configured.length){host.replaceChildren();const note=document.createElement("div");note.className="settings-loading";note.textContent="目前沒有已設定 API Key 的供應商。";host.append(note);return;}
+  const results=await Promise.all(configured.map(async p=>{
+    try{
+      const {data,error}=await supabase.functions.invoke("plumecoreai",{body:{action:"models",provider:p.id}});
+      if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
+      return {provider:p,models:data.models||[]};
+    }catch(e){return {provider:p,error:e.message||"無法讀取模型清單。"};}
+  }));
+  host.replaceChildren();
+  results.forEach(result=>{
+    const section=document.createElement("section");section.className="model-setting";
+    const label=document.createElement("label");label.textContent=result.provider.label+" · 模型";
+    const selected=state.modelOverrides[result.provider.id]||result.provider.model;
+    if(result.error){
+      const note=document.createElement("p");note.className="settings-warning";note.textContent=result.error;section.append(label,note);
+    }else{
+      const select=document.createElement("select");select.dataset.providerModel=result.provider.id;
+      const models=[...new Set([result.provider.model,selected,...result.models].filter(Boolean))];
+      models.forEach(modelId=>{const option=document.createElement("option");option.value=modelId;option.textContent=modelId;option.selected=modelId===selected;select.append(option);});
+      const note=document.createElement("small");note.textContent="目前使用："+selected;section.append(label,select,note);
+    }
+    host.append(section);
+  });
+  if(results.some(x=>x.error)){errorNode.textContent="部分供應商未能提供模型清單；其餘成功載入的設定仍可儲存。";errorNode.hidden=false;}
+}
+async function saveModelSettings(event){
+  event.preventDefault();const next={};
+  state.providers.filter(p=>p.configured).forEach(p=>{
+    const select=$("#aiSettingsList").querySelector('[data-provider-model="'+p.id+'"]');
+    if(select&&select.value&&select.value!==p.model)next[p.id]=select.value;
+  });
+  state.modelOverrides=next;
+  try{localStorage.setItem(modelOverrideStorageKey(state.user.id),JSON.stringify(next));}
+  catch{toast("瀏覽器無法保存模型設定，這個頁面工作階段仍會套用。",true);}
+  renderProviders();$("#aiSettingsDialog").close();toast("AI 模型設定已儲存。");
 }
 async function loadUsage(){
   try{
@@ -228,6 +344,11 @@ function updateThinkingStatus() {
     branch_decision:"子討論結論已整理，正在回到主討論。",
     branch_followup:"正在把你的追問交給子討論中的 AI。",
     branch_update:"子討論本輪已更新。",
+    repo_context:"已讀取公開 Repository 的主要檔案，正在分析專案現況。",
+    repo_read_error:"Repository 無法讀取；AI 將只根據你提供的內容分析。",
+    assistant_response:"提案與審查已彙整，正在產生整合答覆。",
+    assistant_response_error:"整合答覆暫時失敗。",
+    branch_assistant_response:"子討論的共識與分歧正在整理。",
     decision:"討論完成，已產生決策紀錄。"
   };
   const node=$("#thinkingStatus");if(node)node.textContent=status[stage]||"AI 正在處理…";
@@ -269,12 +390,12 @@ async function sendPrompt(event){
       await supabase.from("pca_threads").update({title,updated_at:new Date().toISOString()}).eq("id",threadId);state.thread.title=title;
     }
     const action=branchId?"branch_followup":"discuss";
-    const body={action,threadId,prompt};
+    const body={action,threadId,prompt,modelOverrides:state.modelOverrides};
     if(branchId)body.branchId=branchId;
     const {data,error}=await supabase.functions.invoke("plumecoreai",{body});
     if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
     await selectThread(threadId,branchId);await loadUsage();
-    toast(branchId?"子討論已更新，三個 AI 已重新檢查先前結論。":"AI 討論完成，已產生提案、審查與決策紀錄。");
+    toast(branchId?"子討論已更新，AI 已重新檢查先前結論並整理答覆。":"AI 已完成分析、交叉審查與整合答覆。");
   }catch(error){toast(error.message||"AI 討論失敗。",true);await selectThread(threadId,branchId);await loadUsage();}
   finally{stopLiveUpdates();state.busy=false;$("#sendButton").disabled=false;$("#promptInput").disabled=false;$("#thinkingPanel").hidden=true;$("#promptInput").focus();}
 }
@@ -304,6 +425,11 @@ function bind(){
   $("#closeProjectDialog").addEventListener("click",()=>$("#projectDialog").close());
   $("#cancelProjectButton").addEventListener("click",()=>$("#projectDialog").close());
   $("#projectForm").addEventListener("submit",createProject);
+  $("#aiSettingsButton").addEventListener("click",openModelSettings);
+  $("#closeAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
+  $("#cancelAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
+  $("#aiSettingsForm").addEventListener("submit",saveModelSettings);
+  $("#threadSearch").addEventListener("input",event=>{state.threadSearch=event.target.value;renderThreads();});
   $("#newThreadButton").addEventListener("click",createThread);$("#railNewThread").addEventListener("click",createThread);
   $("#composerForm").addEventListener("submit",sendPrompt);
   $("#promptInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#composerForm").requestSubmit();}});
