@@ -418,7 +418,7 @@ Deno.serve(async (req) => {
     await addMessage(db, user.id, tid, "agent", summaryParticipant.label + " · 子討論整理", branchSynthesis,
       { stage: "branch_assistant_response", provider: summaryParticipant.provider, participant_id: summaryParticipant.id, model: summaryParticipant.model, branch_round: branchRound }, branchId);
     const resolved = replies.filter(x => branchStatusOf(x.content) === "RESOLVED").length;
-    const status = resolved >= 2 ? "resolved" : "reopened";
+    const status = resolved > replies.length / 2 ? "resolved" : "reopened";
     await db.from("pca_discussion_branches").update({
       round_count: branchRound, status, updated_at: new Date().toISOString()
     }).eq("id", branchId).eq("user_id", user.id);
@@ -531,7 +531,7 @@ Deno.serve(async (req) => {
       if (successful.length < 2) break;
     }
     const resolvedCount = finalRound.filter(x => branchStatusOf(x.content) === "RESOLVED").length;
-    const branchStatus = resolvedCount >= 2 ? "resolved" : "reopened";
+    const branchStatus = resolvedCount > finalRound.length / 2 ? "resolved" : "reopened";
     const branchRoundCount = finalRound.length ? 2 : (priorRound.length ? 1 : 0);
     await db.from("pca_discussion_branches").update({
       round_count: branchRoundCount, status: branchStatus, updated_at: new Date().toISOString()
@@ -596,7 +596,7 @@ Deno.serve(async (req) => {
       { stage: "assistant_response", provider: executor.provider, participant_id: executor.id, model: executor.model, repo_commit_sha: repoSnapshot?.commitSha || null });
   } catch (error) {
     assistantAnswer = "多模型提案與審查已完成，但整合答覆產生失敗：" + String(error.message || error);
-    await addMessage(db, user.id, tid, "system", "整合答覆失敗", assistantAnswer, { stage: "assistant_response_error", provider: executor });
+    await addMessage(db, user.id, tid, "system", "整合答覆失敗", assistantAnswer, { stage: "assistant_response_error", provider: executor.provider, participant_id: executor.id, model: executor.model });
   }
 
   const conclusion = "本次討論已完成多 AI 席位審查。\n\n**建議執行者：" + executor.label + "（" + executor.model + "）**\n\n投票：" +
