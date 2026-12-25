@@ -545,3 +545,18 @@ input::placeholder,textarea::placeholder{color:#637481}
   .repo-picker-row>button { width: 100%; }
   .picker-heading { align-items: flex-start; flex-direction: column; }
 }
+
+/* Multi-AI participant seats */
+.participant-setting { grid-template-columns: 100px minmax(0,1fr); }
+.participant-setting-top { grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.participant-setting-top strong { color:#dce7ed; font-size:11px; }
+.participant-setting-top .text-button { padding:4px 7px; font-size:9px; }
+.participant-setting-top .text-button:disabled { opacity:.35; cursor:not-allowed; }
+.participant-setting select { min-width:0; }
+.participant-settings-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 2px; }
+.participant-settings-footer small { color:var(--muted); font-size:10px; }
+.participant-settings-footer button { padding:7px 10px; font-size:10px; }
+@media(max-width:560px) {
+  .participant-setting { grid-template-columns:1fr; }
+  .participant-setting-top { grid-column:1; }
+}
