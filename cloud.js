@@ -24,8 +24,8 @@ async function readableError(error) {
     const diagnostics = [...(Array.isArray(data.proposalErrors) ? data.proposalErrors : []),
       ...(Array.isArray(data.errors) ? data.errors : [])]
       .slice(0, 3)
-      .map(item => (labels[item.provider] || item.provider || "AI 服務") + "：" +
-        String(item.participantLabel || labels[item.provider] || item.provider || "AI 服務") + "：" + String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220));
+      .map(item => (item.participantLabel || labels[item.provider] || item.provider || "AI 服務") + "：" +
+        String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220));
     const base = String(data.error || error.message || "請求失敗。");
     const message = diagnostics.length && !base.includes("各 AI 失敗原因")
       ? base + "\n\n各 AI 失敗原因：\n" + diagnostics.join("\n")
@@ -405,7 +405,8 @@ function renderMessages() {
     $("#executorPanel").className="executor-panel"; $("#executorPanel").replaceChildren();
     const label=document.createElement("span"); label.className="executor-label"; label.textContent="建議執行者";
     const name=document.createElement("strong"); name.textContent=selectedSeat?(selectedSeat.label+" · "+selectedSeat.model):(p?.label||id);
-    const votes=document.createElement("small"); votes.textContent="審查投票："+Object.entries(conclusion.metadata.votes||{}).map(([k,v])=>k+" "+v+" 票").join(" · ");
+    const participantLabels=new Map((conclusion.metadata.participants||[]).map(x=>[x.id,x.label]));
+    const votes=document.createElement("small"); votes.textContent="審查投票："+Object.entries(conclusion.metadata.votes||{}).map(([k,v])=>(participantLabels.get(k)||k)+" "+v+" 票").join(" · ");
     $("#executorPanel").append(label,name,votes);
   } else { $("#executorPanel").className="executor-empty"; $("#executorPanel").textContent="完成一輪討論後，會依照 AI 審查投票顯示建議執行者。"; }
 }
