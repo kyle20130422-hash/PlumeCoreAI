@@ -525,6 +525,11 @@ function renderParticipantSettings(){
   footer.append(summary,add);host.append(footer);
   if(state.participants.length<2){const note=document.createElement("div");note.className="settings-warning";note.textContent="至少需要 2 個席位才能開始討論；可以重複選擇同一家供應商。";host.append(note);}
 }
+function cancelModelSettings(){
+  if(!state.user)return;
+  state.participants=loadParticipants(state.user.id,state.providers);
+  renderProviders();
+}
 async function openModelSettings(){
   const dialog=$("#aiSettingsDialog"),host=$("#aiSettingsList"),errorNode=$("#aiSettingsError");
   errorNode.hidden=true;host.replaceChildren();
@@ -730,8 +735,9 @@ function bind(){
     if(selected?.dataset?.url!==$("#projectRepo").value){$("#projectGithubRepoId").value="";$("#projectGithubDefaultBranch").value="";}
   });
   $("#aiSettingsButton").addEventListener("click",openModelSettings);
-  $("#closeAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
-  $("#cancelAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
+  $("#closeAiSettings").addEventListener("click",()=>{cancelModelSettings();$("#aiSettingsDialog").close();});
+  $("#cancelAiSettings").addEventListener("click",()=>{cancelModelSettings();$("#aiSettingsDialog").close();});
+  $("#aiSettingsDialog").addEventListener("cancel",cancelModelSettings);
   $("#aiSettingsForm").addEventListener("submit",saveModelSettings);
   $("#threadSearch").addEventListener("input",event=>{state.threadSearch=event.target.value;renderThreads();});
   $("#newThreadButton").addEventListener("click",createThread);$("#railNewThread").addEventListener("click",createThread);
