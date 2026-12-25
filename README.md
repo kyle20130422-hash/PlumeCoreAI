@@ -23,7 +23,7 @@ The cloud function enforces JWT authentication and checks a per-user daily discu
 
 ### Important current limitation
 
-The current cloud milestone provides project records, AI discussion, cross-review, executor selection, and modification-request tracking. It does **not** yet clone or read GitHub repositories, write project files, execute builds/tests, or automatically apply approved modifications. A project repository URL is currently stored as context only.
+The current cloud milestone can read a bounded set of important files from a public GitHub repository (README, project manifests, and selected source files) and records the commit SHA used for analysis. Private repositories are not yet supported. It can discuss, review, create subdiscussions, and synthesize recommendations, but it still does **not** write project files, execute builds/tests, or automatically apply approved modifications. A future GitHub authorization and sandboxed execution layer is required for that.
 
 ## Cloud security
 
