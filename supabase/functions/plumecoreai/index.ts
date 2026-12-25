@@ -42,10 +42,20 @@ async function ask(id, system, prompt, maxTokens, modelOverride = "") {
   const model = modelOverride || c.model;
   let response, data, output;
   if (id === "gemini") {
-    response = await timedFetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+    const fallbackModel = "gemini-3.5-flash-lite";
+    const callGemini = (modelId) => timedFetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId.replace(/^models\//, "")) + ":generateContent", {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": c.key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: maxTokens } })
     });
+    response = await callGemini(model);
+    if (!response.ok) {
+      const firstError = await providerError(response);
+      if (model !== fallbackModel && /no longer available|not found|not supported/i.test(firstError)) {
+        response = await callGemini(fallbackModel);
+      } else {
+        throw new Error(firstError);
+      }
+    }
     if (!response.ok) throw new Error(await providerError(response));
     data = await response.json();
     output = (data.candidates || []).flatMap(x => x.content?.parts || []).map(x => x.text || "").join("");
@@ -395,10 +405,26 @@ Deno.serve(async (req) => {
       p_user_id: user.id, p_discussions: 1, p_model_calls: 6
     });
     if (refundError) console.error("Failed to refund unsuccessful proposal round:", refundError.message);
-    console.warn("PlumeCoreAI proposal round failed:", JSON.stringify(proposalErrors));
+    const labels = { openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
+    const safeErrors = proposalErrors.map(item => {
+      const raw = String(item.error || "");
+      let detail = raw;
+      if (/incorrect api key|invalid_api_key|unauthorized/i.test(raw) && item.provider === "openai") {
+        detail = "API Key 無效，請在 Supabase Secrets 更換 OPENAI_API_KEY。";
+      } else if (/no longer available|not found|not supported/i.test(raw) && item.provider === "gemini") {
+        detail = "目前設定的 Gemini 模型不可用；系統已嘗試備援模型 gemini-3.5-flash-lite。若仍失敗，請確認 GEMINI_MODEL 與 Gemini API Key。";
+      } else if (/insufficient credits|not enough credits/i.test(raw) && item.provider === "openrouter") {
+        detail = "OpenRouter 帳戶點數不足，請儲值，或暫時移除此供應商的 API Key。";
+      } else {
+        detail = raw.replace(/key_[A-Za-z0-9_*.-]+/g, "[API Key 已遮蔽]").slice(0, 260) || "未提供錯誤細節。";
+      }
+      return { provider: item.provider, error: detail };
+    });
+    console.warn("PlumeCoreAI proposal round failed:", JSON.stringify(safeErrors));
+    const diagnostic = safeErrors.map(item => (labels[item.provider] || item.provider) + "：" + item.error).join("\n");
     return reply({
-      error: "至少需要兩個 AI 成功提出方案，本次討論未完成。",
-      proposalErrors,
+      error: "至少需要兩個 AI 成功提出方案，本次討論未完成。\n\n各 AI 失敗原因：\n" + diagnostic,
+      proposalErrors: safeErrors,
       minimumParticipants: 2
     }, 502, ch);
   }
