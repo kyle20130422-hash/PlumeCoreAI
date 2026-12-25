@@ -469,17 +469,28 @@ function loadParticipants(userId,providers){
       if(!/^[A-Za-z0-9_-]{1,64}$/.test(id)||seen.has(id))id="seat-"+(index+1)+"-"+Math.random().toString(36).slice(2,8);
       seen.add(id);
       const provider=providers.find(p=>p.id===x.provider);
-      const model=typeof x.model==="string"&&/^[A-Za-z0-9._:/-]{1,120}$/.test(x.model)?x.model:(state.modelOverrides[x.provider]||provider.model);
+      const model=typeof x.model==="string"&&/^[A-Za-z0-9._:/-]{1,120}$/.test(x.model)?x.model:(x.provider==="openrouter"?"openrouter/free":(state.modelOverrides[x.provider]||provider.model));
       return {id,provider:x.provider,model};
     });
     if(clean.length)return clean;
   }
-  return configured.map((p,index)=>({id:"seat-"+p.id+"-"+(index+1),provider:p.id,model:state.modelOverrides[p.id]||p.model}));
+  const gemini=configured.find(p=>p.id==="gemini");
+  const openrouter=configured.find(p=>p.id==="openrouter");
+  if(gemini&&openrouter){
+    return [
+      {id:"seat-gemini-1",provider:"gemini",model:state.modelOverrides.gemini||gemini.model},
+      {id:"seat-openrouter-1",provider:"openrouter",model:"openrouter/free"}
+    ];
+  }
+  return configured.map((p,index)=>({
+    id:"seat-"+p.id+"-"+(index+1),provider:p.id,
+    model:p.id==="openrouter"?"openrouter/free":(state.modelOverrides[p.id]||p.model)
+  }));
 }
 function participantModelOptions(providerId,selected){
   const provider=state.providers.find(p=>p.id===providerId);
   const values=[provider?.model,state.modelOverrides[providerId],...(state.modelCatalog[providerId]||[])];
-  if(providerId==="openrouter")values.push("openrouter/free");
+  if(providerId==="openrouter")values.unshift("openrouter/free");
   if(selected)values.push(selected);
   return [...new Set(values.filter(Boolean))];
 }
