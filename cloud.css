@@ -293,3 +293,167 @@ input::placeholder,textarea::placeholder{color:#637481}
 .message-entry.stage-review { border-left: 2px solid rgba(137,166,220,.55); }
 .message-entry.stage-proposal { border-left: 2px solid rgba(205,171,121,.55); }
 #thinkingStatus { color: #a7b9b5; }
+
+
+/* AI-first workspace refinement */
+.thread-search {
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #101821;
+  color: var(--text);
+  font-size: 9px;
+}
+.thread-search::placeholder { color: #71828f; }
+
+.message-entry {
+  position: relative;
+  padding: 16px 17px;
+  border-radius: 11px;
+  background: #18232d;
+}
+.message-entry.user {
+  max-width: 92%;
+  margin-left: auto;
+  background: rgba(110,215,187,.075);
+}
+.message-entry.stage-assistant_response,
+.message-entry.stage-branch_assistant_response {
+  border-color: rgba(110,215,187,.38);
+  background: linear-gradient(145deg, rgba(110,215,187,.085), rgba(23,33,42,.98) 48%);
+  box-shadow: 0 8px 24px rgba(0,0,0,.12);
+}
+.message-entry.stage-repo_context,
+.message-entry.stage-repo_read_error {
+  background: rgba(255,255,255,.025);
+}
+.message-head { gap: 9px; }
+.message-head strong { font-size: 11px; }
+.message-head span { font-size: 9px; }
+.message-head time { font-size: 9px; }
+.message-actions {
+  display: flex;
+  gap: 5px;
+  margin-left: 7px;
+  opacity: .55;
+  transition: opacity .15s ease;
+}
+.message-entry:hover .message-actions,
+.message-actions:focus-within { opacity: 1; }
+.message-actions button {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: #9aabb6;
+  font-size: 8px;
+  cursor: pointer;
+}
+.message-actions button:hover {
+  border-color: rgba(110,215,187,.4);
+  color: var(--mint);
+}
+.rich-message {
+  color: #d0dbe1;
+  font-size: 12px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.rich-message p { margin: 0 0 10px; }
+.rich-message p:last-child { margin-bottom: 0; }
+.rich-message h2,
+.rich-message h3,
+.rich-message h4 {
+  margin: 16px 0 8px;
+  color: #edf4f6;
+  line-height: 1.4;
+  letter-spacing: -.02em;
+}
+.rich-message h2 { font-size: 16px; }
+.rich-message h3 { font-size: 14px; }
+.rich-message h4 { font-size: 12px; }
+.rich-message ul,
+.rich-message ol {
+  margin: 5px 0 12px;
+  padding-left: 23px;
+}
+.rich-message li { margin: 3px 0; padding-left: 3px; }
+.rich-message strong { color: #f0f5f6; font-weight: 700; }
+.rendered-code {
+  margin: 9px 0 13px;
+  padding: 12px 13px;
+  overflow-x: auto;
+  border: 1px solid rgba(190,211,226,.12);
+  border-radius: 7px;
+  background: #0e151c;
+  color: #d4e1e8;
+  font: 11px/1.7 "Cascadia Code", Consolas, monospace;
+  white-space: pre;
+}
+.rendered-code code { font: inherit; }
+
+.ai-settings-modal { width: min(620px, calc(100vw - 28px)); }
+.settings-intro {
+  margin: 0 0 15px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.75;
+}
+.ai-settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(55vh, 480px);
+  overflow: auto;
+}
+.model-setting {
+  display: grid;
+  grid-template-columns: 115px minmax(0,1fr);
+  gap: 10px 13px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255,255,255,.025);
+}
+.model-setting label {
+  margin: 0;
+  color: #c6d3db;
+  font-size: 10px;
+}
+.model-setting select {
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 7px 9px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: #111922;
+  color: var(--text);
+  font-size: 10px;
+}
+.model-setting small {
+  grid-column: 2;
+  color: #758997;
+  font-size: 8px;
+}
+.settings-loading,
+.settings-warning {
+  padding: 13px;
+  color: #93a5b0;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.settings-warning { color: #d7b985; }
+@media(max-width:760px) {
+  .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
+  #aiSettingsButton { display: none; }
+  .message-head { flex-wrap: wrap; }
+  .message-head time { margin-left: 0; }
+  .message-actions { margin-left: auto; }
+  .message-entry.user { max-width: 100%; }
+  .rich-message { font-size: 11px; }
+  .model-setting { grid-template-columns: 1fr; }
+  .model-setting small { grid-column: 1; }
+}
