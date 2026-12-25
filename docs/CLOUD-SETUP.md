@@ -12,6 +12,7 @@ The following resources have already been created in the dedicated Tokyo Supabas
 - Edge Function: `plumecoreai`, with JWT verification enabled.
 - Atomic daily discussion quota function: `pca_consume_discussion`.
 - Default limit: 3 user-started discussions or subdiscussion continuations per user per UTC day.
+- At least two configured AI providers are required; a missing third provider no longer blocks collaboration.
 
 This is a dedicated PlumeCoreAI project. It does not reuse or modify the database tables in the older Supabase projects.
 
@@ -119,14 +120,16 @@ The current cloud milestone supports:
 
 - Email/password account creation and sign-in.
 - User-isolated project and discussion records.
-- Three-provider proposal round: OpenAI, Gemini, OpenRouter.
-- Cross-review round and a vote to recommend one execution model.
+- Independent proposals and cross-review from at least two configured providers: OpenAI, Gemini, and OpenRouter.
+- AI-created subdiscussion branches, saved branch history, follow-up prompts, and a synthesized user-facing answer.
+- Bounded read-only analysis of public GitHub repositories (README, common manifests, and selected source files), including a recorded commit SHA.
+- A model selector that loads each provider's available model IDs; selection is stored in the user's browser.
 - AI-generated modification requests, with user approve/reject controls.
-- A default limit of three discussion rounds per user per UTC day.
+- A default limit of three user-started rounds per user per UTC day.
 
-This milestone is a **discussion and review workspace**, not yet an autonomous code editor. The repository URL is stored as project context, but the function does not clone, read, or modify repository files. Approving a modification request records approval; it does not apply a code patch. Sandboxed project import, repository permissions, diff review, code execution, and automatic patch application remain later milestones.
+This milestone is a **discussion and review workspace**, not yet an autonomous code editor. Public repository URLs are read-only analysis context. The function does not clone repositories, read private repositories, modify files, or push commits. Approving a modification request records approval; it does not apply a code patch. Sandboxed project import, repository permissions, diff review, code execution, and automatic patch application remain later milestones.
 
-A full discussion uses up to six provider calls (three proposals and three reviews). A failed provider call may reduce the number of available proposals or reviews. Usage quotas and provider account spending limits should be reviewed before opening the service publicly.
+A base discussion uses up to three proposal calls, three review calls, and one final synthesis call (fewer when fewer providers are configured). An AI-created subdiscussion adds up to six calls, and each user follow-up adds more calls. A failed provider call may reduce the number of available proposals or reviews. Model selections are browser-local and are not synced across devices. Usage quotas and provider account spending limits should be reviewed before opening the service publicly.
 
 ## 6. Local legacy mode
 
