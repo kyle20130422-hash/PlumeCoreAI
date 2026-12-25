@@ -541,7 +541,6 @@ input::placeholder,textarea::placeholder{color:#637481}
 .repo-picker-field { flex: 1; min-width: 0; }
 .repo-picker-row>button { margin-bottom: 0; min-height: 35px; white-space: nowrap; }
 @media(max-width:760px) {
-  #githubSettingsButton { display: none; }
   .repo-picker-row { align-items: stretch; flex-direction: column; }
   .repo-picker-row>button { width: 100%; }
   .picker-heading { align-items: flex-start; flex-direction: column; }
