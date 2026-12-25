@@ -4,7 +4,7 @@ const config = window.PCLOUD_CONFIG || {};
 const SUPABASE_URL = config.url || "";
 const SUPABASE_PUBLISHABLE_KEY = config.publishableKey || "";
 const $ = (selector) => document.querySelector(selector);
-const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, githubConnections:[], githubRepositories:[], githubConfigured:false, githubRedirectHandled:false, editProjectId:null, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
+const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], participants:[], modelCatalog:{}, modelOverrides:{}, githubConnections:[], githubRepositories:[], githubConfigured:false, githubRedirectHandled:false, editProjectId:null, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
 let supabase = null;
 
 function toast(message, error = false) {
@@ -226,6 +226,7 @@ function applySelectedGithubRepository() {
 }
 
 function modelOverrideStorageKey(userId) { return "plumecoreai:model-overrides:" + userId; }
+function participantStorageKey(userId) { return "plumecoreai:participants:" + userId; }
 function loadModelOverrides(userId) {
   try {
     const raw = localStorage.getItem(modelOverrideStorageKey(userId));
@@ -234,7 +235,7 @@ function loadModelOverrides(userId) {
   } catch { return {}; }
 }
 async function enterWorkspace(user) {
-  state.user = user; state.modelOverrides = loadModelOverrides(user.id);
+  state.user = user; state.modelOverrides = loadModelOverrides(user.id); state.participants = []; state.modelCatalog = {};
   $("#bootScreen").hidden = true; $("#authView").hidden = true; $("#appView").hidden = false;
   $("#accountEmail").textContent = user.email || "已登入"; $("#accountAvatar").textContent = (user.email || "U")[0].toUpperCase();
   await loadProjects(); await loadStatus(); await loadUsage(); await loadGithubStatus(); await handleGithubRedirect();
@@ -400,10 +401,10 @@ function renderMessages() {
   if(wasNearBottom)host.scrollTop=host.scrollHeight;
   const conclusion=[...state.messages].reverse().find(m=>m.metadata?.stage==="decision");
   if(conclusion?.metadata?.executor_provider){
-    const id=conclusion.metadata.executor_provider, p=state.providers.find(x=>x.id===id);
+    const id=conclusion.metadata.executor_provider, p=state.providers.find(x=>x.id===id), selectedSeat=conclusion.metadata.executor_participant;
     $("#executorPanel").className="executor-panel"; $("#executorPanel").replaceChildren();
     const label=document.createElement("span"); label.className="executor-label"; label.textContent="建議執行者";
-    const name=document.createElement("strong"); name.textContent=p?.label||id;
+    const name=document.createElement("strong"); name.textContent=selectedSeat?(selectedSeat.label+" · "+selectedSeat.model):(p?.label||id);
     const votes=document.createElement("small"); votes.textContent="審查投票："+Object.entries(conclusion.metadata.votes||{}).map(([k,v])=>k+" "+v+" 票").join(" · ");
     $("#executorPanel").append(label,name,votes);
   } else { $("#executorPanel").className="executor-empty"; $("#executorPanel").textContent="完成一輪討論後，會依照 AI 審查投票顯示建議執行者。"; }
@@ -436,66 +437,122 @@ async function loadStatus(){
     const {data,error}=await supabase.functions.invoke("plumecoreai",{body:{action:"status"}});
     if(error)throw await readableError(error);
     state.providers=data.providers||[];state.readyCount=data.readyCount??state.providers.filter(x=>x.configured).length;
-    state.minimumParticipants=data.minimumParticipants||2;state.dailyLimit=data.dailyLimit||3;renderProviders();
+    state.minimumParticipants=data.minimumParticipants||2;state.dailyLimit=data.dailyLimit||3;
+    state.participants=loadParticipants(state.user.id,state.providers);renderProviders();
   }catch(e){$("#providerList").innerHTML='<div class="service-warning">雲端 AI 尚未完成平台金鑰設定。</div>';$("#providerCount").textContent="待設定";$("#usageText").textContent="AI 服務待設定";}
 }
-function renderProviders(){
-  const host=$("#providerList");host.replaceChildren();
-  const ready=state.providers.filter(p=>p.configured);
-  $("#providerCount").textContent=ready.length+" / "+state.providers.length+" 可用";
-  state.providers.forEach(p=>{
-    const row=document.createElement("div");row.className="provider-row "+(p.configured?"configured":"missing");
-    const dot=document.createElement("i"),copy=document.createElement("div"),name=document.createElement("strong"),model=document.createElement("small");
-    name.textContent=p.label;model.textContent=p.configured?(state.modelOverrides[p.id]||p.model):"平台未設定 API Key";
-    copy.append(name,model);row.append(dot,copy);host.append(row);
-  });
-  if(ready.length<2){
-    const warning=document.createElement("div");warning.className="service-warning";
-    warning.textContent="至少設定兩個供應商的 API Key 才能開始 AI 協作。";host.append(warning);
+function loadParticipants(userId,providers){
+  const configured=providers.filter(p=>p.configured);
+  let saved=null;
+  try{saved=JSON.parse(localStorage.getItem(participantStorageKey(userId))||"null");}catch{}
+  if(Array.isArray(saved)){
+    const seen=new Set();
+    const clean=saved.slice(0,10).filter(x=>x&&configured.some(p=>p.id===x.provider)).map((x,index)=>{
+      let id=String(x.id||"").slice(0,64);
+      if(!/^[A-Za-z0-9_-]{1,64}$/.test(id)||seen.has(id))id="seat-"+(index+1)+"-"+Math.random().toString(36).slice(2,8);
+      seen.add(id);
+      const provider=providers.find(p=>p.id===x.provider);
+      const model=typeof x.model==="string"&&/^[A-Za-z0-9._:/-]{1,120}$/.test(x.model)?x.model:(state.modelOverrides[x.provider]||provider.model);
+      return {id,provider:x.provider,model};
+    });
+    if(clean.length)return clean;
   }
+  return configured.map((p,index)=>({id:"seat-"+p.id+"-"+(index+1),provider:p.id,model:state.modelOverrides[p.id]||p.model}));
+}
+function participantModelOptions(providerId,selected){
+  const provider=state.providers.find(p=>p.id===providerId);
+  const values=[provider?.model,state.modelOverrides[providerId],...(state.modelCatalog[providerId]||[])];
+  if(providerId==="openrouter")values.push("openrouter/free");
+  if(selected)values.push(selected);
+  return [...new Set(values.filter(Boolean))];
+}
+function renderParticipantSettings(){
+  const host=$("#aiSettingsList");host.replaceChildren();
+  const configured=state.providers.filter(p=>p.configured);
+  if(!configured.length){const note=document.createElement("div");note.className="settings-warning";note.textContent="目前沒有已設定 API Key 的供應商，請先由平台管理者完成設定。";host.append(note);return;}
+  state.participants.forEach((participant,index)=>{
+    const card=document.createElement("section");card.className="model-setting participant-setting";
+    const top=document.createElement("div");top.className="participant-setting-top";
+    const title=document.createElement("strong");title.textContent="AI 席位 "+(index+1);
+    const remove=document.createElement("button");remove.type="button";remove.className="text-button";remove.textContent="移除此席位";
+    remove.disabled=state.participants.length<=1;
+    remove.addEventListener("click",()=>{state.participants=state.participants.filter(x=>x.id!==participant.id);renderParticipantSettings();});
+    top.append(title,remove);
+    const providerLabel=document.createElement("label");providerLabel.textContent="供應商";
+    const providerSelect=document.createElement("select");providerSelect.dataset.participantProvider=participant.id;
+    configured.forEach(p=>{const option=document.createElement("option");option.value=p.id;option.textContent=p.label;option.selected=p.id===participant.provider;providerSelect.append(option);});
+    providerSelect.addEventListener("change",()=>{
+      const nextProvider=state.providers.find(p=>p.id===providerSelect.value);
+      state.participants=state.participants.map(x=>x.id===participant.id?{...x,provider:providerSelect.value,model:state.modelOverrides[providerSelect.value]||nextProvider.model}:x);
+      renderParticipantSettings();
+    });
+    const modelLabel=document.createElement("label");modelLabel.textContent="模型";
+    const modelSelect=document.createElement("select");modelSelect.dataset.participantModel=participant.id;
+    participantModelOptions(participant.provider,participant.model).forEach(modelId=>{
+      const option=document.createElement("option");option.value=modelId;option.textContent=modelId+(modelId==="openrouter/free"?"（免費模型自動分配）":"");
+      option.selected=modelId===participant.model;modelSelect.append(option);
+    });
+    modelSelect.addEventListener("change",()=>{state.participants=state.participants.map(x=>x.id===participant.id?{...x,model:modelSelect.value}:x);});
+    const note=document.createElement("small");note.textContent="同一家供應商及相同模型可以重複加入；每個席位會獨立提出方案與投票。";
+    card.append(top,providerLabel,providerSelect,modelLabel,modelSelect,note);host.append(card);
+  });
+  const footer=document.createElement("div");footer.className="participant-settings-footer";
+  const summary=document.createElement("small");summary.textContent=state.participants.length+" / 10 個 AI 席位";
+  const add=document.createElement("button");add.type="button";add.className="outline-button";add.textContent="＋ 新增 AI 席位";add.disabled=state.participants.length>=10;
+  add.addEventListener("click",()=>{
+    if(state.participants.length>=10)return;
+    const provider=configured[0],id="seat-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));
+    state.participants.push({id,provider:provider.id,model:state.modelOverrides[provider.id]||provider.model});
+    renderParticipantSettings();
+  });
+  footer.append(summary,add);host.append(footer);
+  if(state.participants.length<2){const note=document.createElement("div");note.className="settings-warning";note.textContent="至少需要 2 個席位才能開始討論；可以重複選擇同一家供應商。";host.append(note);}
 }
 async function openModelSettings(){
   const dialog=$("#aiSettingsDialog"),host=$("#aiSettingsList"),errorNode=$("#aiSettingsError");
   errorNode.hidden=true;host.replaceChildren();
-  const loading=document.createElement("div");loading.className="settings-loading";loading.textContent="正在向供應商讀取模型清單…";host.append(loading);
+  const loading=document.createElement("div");loading.className="settings-loading";loading.textContent="正在讀取各供應商的模型清單…";host.append(loading);
   dialog.showModal();
   const configured=state.providers.filter(p=>p.configured);
-  if(!configured.length){host.replaceChildren();const note=document.createElement("div");note.className="settings-loading";note.textContent="目前沒有已設定 API Key 的供應商。";host.append(note);return;}
+  if(!configured.length){renderParticipantSettings();return;}
   const results=await Promise.all(configured.map(async p=>{
     try{
       const {data,error}=await supabase.functions.invoke("plumecoreai",{body:{action:"models",provider:p.id}});
       if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
-      return {provider:p,models:data.models||[]};
+      const models=data.models||[];
+      if(p.id==="openrouter"&&!models.includes("openrouter/free"))models.unshift("openrouter/free");
+      return {provider:p,models};
     }catch(e){return {provider:p,error:e.message||"無法讀取模型清單。"};}
   }));
-  host.replaceChildren();
+  state.modelCatalog={};
   results.forEach(result=>{
-    const section=document.createElement("section");section.className="model-setting";
-    const label=document.createElement("label");label.textContent=result.provider.label+" · 模型";
-    const selected=state.modelOverrides[result.provider.id]||result.provider.model;
-    if(result.error){
-      const note=document.createElement("p");note.className="settings-warning";note.textContent=result.error;section.append(label,note);
-    }else{
-      const select=document.createElement("select");select.dataset.providerModel=result.provider.id;
-      const models=[...new Set([result.provider.model,selected,...result.models].filter(Boolean))];
-      models.forEach(modelId=>{const option=document.createElement("option");option.value=modelId;option.textContent=modelId;option.selected=modelId===selected;select.append(option);});
-      const note=document.createElement("small");note.textContent="目前使用："+selected;section.append(label,select,note);
-    }
-    host.append(section);
+    const base=result.models||[result.provider.model];
+    state.modelCatalog[result.provider.id]=[...new Set([result.provider.model,state.modelOverrides[result.provider.id],...base].filter(Boolean))];
   });
-  if(results.some(x=>x.error)){errorNode.textContent="部分供應商未能提供模型清單；其餘成功載入的設定仍可儲存。";errorNode.hidden=false;}
+  renderParticipantSettings();
+  if(results.some(x=>x.error)){errorNode.textContent="部分模型清單讀取失敗；仍可使用平台預設模型或已載入的模型。";errorNode.hidden=false;}
 }
 async function saveModelSettings(event){
-  event.preventDefault();const next={};
-  state.providers.filter(p=>p.configured).forEach(p=>{
-    const select=$("#aiSettingsList").querySelector('[data-provider-model="'+p.id+'"]');
-    if(select&&select.value&&select.value!==p.model)next[p.id]=select.value;
-    else if(!select&&state.modelOverrides[p.id])next[p.id]=state.modelOverrides[p.id];
-  });
-  state.modelOverrides=next;
-  try{localStorage.setItem(modelOverrideStorageKey(state.user.id),JSON.stringify(next));}
-  catch{toast("瀏覽器無法保存模型設定，這個頁面工作階段仍會套用。",true);}
-  renderProviders();$("#aiSettingsDialog").close();toast("AI 模型設定已儲存。");
+  event.preventDefault();
+  if(state.participants.length<2||state.participants.length>10){
+    $("#aiSettingsError").textContent="請設定 2 到 10 個 AI 席位。";$("#aiSettingsError").hidden=false;return;
+  }
+  const configured=new Set(state.providers.filter(p=>p.configured).map(p=>p.id));
+  if(state.participants.some(x=>!configured.has(x.provider)||!x.model)){
+    $("#aiSettingsError").textContent="每個席位都必須選擇已設定的供應商與模型。";$("#aiSettingsError").hidden=false;return;
+  }
+  const participants=state.participants.map(x=>({id:x.id,provider:x.provider,model:x.model}));
+  const next={...state.modelOverrides};
+  for(const provider of configured){
+    const first=participants.find(x=>x.provider===provider);
+    if(first)next[provider]=first.model;
+  }
+  state.participants=participants;state.modelOverrides=next;
+  try{
+    localStorage.setItem(participantStorageKey(state.user.id),JSON.stringify(participants));
+    localStorage.setItem(modelOverrideStorageKey(state.user.id),JSON.stringify(next));
+  }catch{toast("瀏覽器無法保存模型設定，這個頁面工作階段仍會套用。",true);}
+  renderProviders();$("#aiSettingsDialog").close();toast("已儲存 "+participants.length+" 個 AI 討論席位。");
 }
 async function loadUsage(){
   try{
@@ -557,7 +614,7 @@ function startLiveUpdates(threadId) {
 
 async function sendPrompt(event){
   event.preventDefault();const prompt=$("#promptInput").value.trim();if(!prompt||state.busy)return;
-  if(!state.project)return toast("請先建立專案。",true);if(!state.thread)await createThread();if(!state.thread)return;
+  if(!state.project)return toast("請先建立專案。",true);if(state.participants.length<2)return toast("請先開啟「AI 模型設定」，加入至少兩個 AI 席位。",true);if(!state.thread)await createThread();if(!state.thread)return;
   const threadId=state.thread.id, branchId=state.activeBranchId;
   state.busy=true;$("#sendButton").disabled=true;$("#promptInput").disabled=true;$("#thinkingPanel").hidden=false;$("#discussionEmpty").hidden=true;$("#promptInput").value="";
   $("#thinkingStatus").textContent=branchId?"正在準備延續子討論串…":"正在啟動 AI 討論…";
@@ -568,7 +625,7 @@ async function sendPrompt(event){
       await supabase.from("pca_threads").update({title,updated_at:new Date().toISOString()}).eq("id",threadId);state.thread.title=title;
     }
     const action=branchId?"branch_followup":"discuss";
-    const body={action,threadId,prompt,modelOverrides:state.modelOverrides};
+    const body={action,threadId,prompt,participants:state.participants};
     if(branchId)body.branchId=branchId;
     const {data,error}=await supabase.functions.invoke("plumecoreai",{body});
     if(error)throw await readableError(error);if(data?.error)throw new Error(data.error);
