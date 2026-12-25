@@ -8,7 +8,7 @@
   <title>PlumeCoreAI｜AI 討論式開發工作台</title>
   <link rel="stylesheet" href="./cloud.css">
   <script src="./cloud-config.js"></script>
-  <script type="module" src="./cloud.js?v=20261225-ai-diagnostics-4"></script>
+  <script type="module" src="./cloud.js?v=20261225-multi-ai-seats-1"></script>
 </head>
 <body>
   <div id="bootScreen" class="boot-screen"><div class="brand-mark">P</div><p>正在啟動 PlumeCoreAI…</p></div>
@@ -181,7 +181,7 @@
         <div><div class="eyebrow">MODEL CONFIGURATION</div><h2>AI 模型設定</h2></div>
         <button id="closeAiSettings" class="subtle-icon" type="button" aria-label="關閉">×</button>
       </div>
-      <p class="settings-intro">選擇每個服務實際呼叫的模型。模型清單由各供應商即時取得；設定只保存在這個瀏覽器，不會覆蓋平台 API Key。</p>
+      <p class="settings-intro">選擇本次討論要使用的 2–10 個 AI 席位。每個席位可獨立選擇供應商與模型；同一家供應商或相同模型都可以重複加入。每個席位都會獨立提出方案、審查與投票。設定只保存在這個瀏覽器，不會覆蓋平台 API Key。</p>
       <div id="aiSettingsList" class="ai-settings-list"><div class="settings-loading">正在讀取可用模型…</div></div>
       <div id="aiSettingsError" class="inline-error" hidden></div>
       <div class="modal-actions">
