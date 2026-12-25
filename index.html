@@ -68,7 +68,8 @@
         <div class="topbar-title"><div class="eyebrow">PROJECT / DISCUSSION</div><h1 id="activeProjectTitle">選擇或建立專案</h1></div>
         <div class="topbar-right">
           <div class="usage-indicator"><span class="online-dot"></span><span id="usageText">AI 服務載入中</span></div>
-          <button id="newThreadButton" class="outline-button" type="button" disabled>＋ 新討論</button>
+          <button id="aiSettingsButton" class="outline-button" type="button">AI 模型設定</button>
+          <button id="newThreadButton" class="primary-button" type="button" disabled>＋ 新討論</button>
         </div>
       </header>
 
@@ -82,6 +83,7 @@
       <div id="workspace" class="workspace" hidden>
         <aside class="thread-rail">
           <div class="rail-heading">討論紀錄 <button id="railNewThread" class="tiny-add" type="button" title="新增討論">＋</button></div>
+          <input id="threadSearch" class="thread-search" type="search" placeholder="搜尋討論…" aria-label="搜尋討論紀錄">
           <div id="threadList" class="thread-list"><div class="empty-sidebar">選擇專案以查看討論</div></div>
           <div class="rail-project-meta" id="projectMeta"></div>
         </aside>
@@ -90,7 +92,7 @@
           <div id="discussionEmpty" class="discussion-empty">
             <div class="empty-symbol small">◎</div>
             <h2>開啟一場 AI 討論</h2>
-            <p>描述你的目標，三個 AI 將提出方案、交叉審查，並選出建議執行者。</p>
+            <p>描述目標、貼上錯誤訊息，或要求分析專案。可用的 AI 會先獨立提出方案，再互相審查並整理成一份答覆。</p>
             <div class="prompt-suggestions">
               <button class="prompt-chip" data-prompt="請先分析這個專案的目標，提出最重要的三個改善方向。">分析專案改善方向</button>
               <button class="prompt-chip" data-prompt="請根據我的需求提出技術方案，列出風險與實作順序。">規劃技術方案</button>
@@ -107,7 +109,7 @@
 
         <aside class="review-rail">
           <section class="rail-section">
-            <div class="rail-section-title">參與 AI <span>3 MODELS</span></div>
+            <div class="rail-section-title">協作模型 <span id="providerCount">檢查中</span></div>
             <div id="providerList" class="provider-list">
               <div class="provider-row"><i></i><div><strong>OpenAI</strong><small>檢查連線中…</small></div></div>
               <div class="provider-row"><i></i><div><strong>Gemini</strong><small>檢查連線中…</small></div></div>
@@ -122,7 +124,7 @@
             <div class="rail-section-title">修改申請 <span id="requestCount">0</span></div>
             <div id="requestList" class="request-list"><div class="executor-empty">其他 AI 發現問題時，會在這裡提出修改申請。</div></div>
           </section>
-          <div class="workflow-note"><strong>工作流程</strong><p>需求 → 提案 → 交叉審查 → 延伸子討論 → 決策</p><small>每一則 AI 發言會即時顯示並保存；目前仍未具備直接讀寫 GitHub Repository 或執行專案的能力。</small></div>
+          <div class="workflow-note"><strong>目前能力</strong><p>多模型討論 · 原始碼分析（公開 GitHub）· 子討論 · 整合答覆</p><small>目前可讀取公開 Repository 的部分主要檔案；尚未取得私有 Repository 權限，也不會自動修改程式碼或執行建置。</small></div>
         </aside>
       </div>
     </section>
@@ -134,9 +136,26 @@
       <label for="projectName">專案名稱</label><input id="projectName" maxlength="120" required placeholder="例如：我的 2D 遊戲">
       <label for="projectDescription">專案簡介</label><textarea id="projectDescription" rows="3" maxlength="3000" placeholder="描述專案用途、目前狀態與技術。"></textarea>
       <label for="projectRepo">公開 GitHub Repository（選填）</label><input id="projectRepo" type="url" placeholder="https://github.com/owner/repository">
-      <p class="field-note">目前只記錄網址供 AI 討論參考，不會自動讀取 Repository 內容。私有專案連線功能會在後續版本加入。</p>
+      <p class="field-note">公開 Repository 會在討論時讀取 README、專案設定與部分主要原始碼。私有 Repository 目前尚未支援；這個版本只分析，不會直接推送修改。</p>
       <div id="projectError" class="inline-error" hidden></div>
       <div class="modal-actions"><button id="cancelProjectButton" class="outline-button" type="button">取消</button><button class="primary-button" type="submit">建立專案</button></div>
+    </form>
+  </dialog>
+
+  
+  <dialog id="aiSettingsDialog" class="modal ai-settings-modal">
+    <form id="aiSettingsForm" class="modal-card">
+      <div class="modal-top">
+        <div><div class="eyebrow">MODEL CONFIGURATION</div><h2>AI 模型設定</h2></div>
+        <button id="closeAiSettings" class="subtle-icon" type="button" aria-label="關閉">×</button>
+      </div>
+      <p class="settings-intro">選擇每個服務實際呼叫的模型。模型清單由各供應商即時取得；設定只保存在這個瀏覽器，不會覆蓋平台 API Key。</p>
+      <div id="aiSettingsList" class="ai-settings-list"><div class="settings-loading">正在讀取可用模型…</div></div>
+      <div id="aiSettingsError" class="inline-error" hidden></div>
+      <div class="modal-actions">
+        <button id="cancelAiSettings" class="outline-button" type="button">取消</button>
+        <button id="saveAiSettings" class="primary-button" type="submit">儲存模型設定</button>
+      </div>
     </form>
   </dialog>
 
