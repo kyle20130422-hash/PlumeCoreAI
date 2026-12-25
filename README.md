@@ -7,7 +7,7 @@ PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets 
 - Website: https://kyle20130422-hash.github.io/PlumeCoreAI/
 - Setup guide: [docs/CLOUD-SETUP.md](docs/CLOUD-SETUP.md)
 - Cloud client: `index.html`, `cloud.js`, `cloud.css`, `cloud-config.js`
-- Supabase Edge Function source: `supabase/functions/plumecoreai/index.ts`
+- Supabase Edge Function sources: `supabase/functions/plumecoreai/index.ts`, `supabase/functions/github-oauth/index.ts`
 - Database migrations: `supabase/migrations/`
 
 ### Discussion flow
