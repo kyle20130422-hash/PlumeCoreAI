@@ -68,6 +68,7 @@
         <div class="topbar-title"><div class="eyebrow">PROJECT / DISCUSSION</div><h1 id="activeProjectTitle">選擇或建立專案</h1></div>
         <div class="topbar-right">
           <div class="usage-indicator"><span class="online-dot"></span><span id="usageText">AI 服務載入中</span></div>
+          <button id="projectSettingsButton" class="outline-button" type="button" disabled>專案設定</button>
           <button id="aiSettingsButton" class="outline-button" type="button">AI 模型設定</button>
           <button id="newThreadButton" class="primary-button" type="button" disabled>＋ 新討論</button>
         </div>
@@ -132,7 +133,7 @@
 
   <dialog id="projectDialog" class="modal">
     <form id="projectForm" class="modal-card">
-      <div class="modal-top"><div><div class="eyebrow">NEW PROJECT</div><h2>建立專案</h2></div><button id="closeProjectDialog" class="subtle-icon" type="button">×</button></div>
+      <div class="modal-top"><div><div id="projectDialogEyebrow" class="eyebrow">NEW PROJECT</div><h2 id="projectDialogTitle">建立專案</h2></div><button id="closeProjectDialog" class="subtle-icon" type="button">×</button></div>
       <label for="projectName">專案名稱</label><input id="projectName" maxlength="120" required placeholder="例如：我的 2D 遊戲">
       <label for="projectDescription">專案簡介</label><textarea id="projectDescription" rows="3" maxlength="3000" placeholder="描述專案用途、目前狀態與技術。"></textarea>
       <label for="projectRepo">公開 GitHub Repository（選填）</label><input id="projectRepo" type="url" placeholder="https://github.com/owner/repository">
