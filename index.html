@@ -68,6 +68,7 @@
         <div class="topbar-title"><div class="eyebrow">PROJECT / DISCUSSION</div><h1 id="activeProjectTitle">選擇或建立專案</h1></div>
         <div class="topbar-right">
           <div class="usage-indicator"><span class="online-dot"></span><span id="usageText">AI 服務載入中</span></div>
+          <button id="githubSettingsButton" class="outline-button" type="button">GitHub 連線</button>
           <button id="projectSettingsButton" class="outline-button" type="button" disabled>專案設定</button>
           <button id="aiSettingsButton" class="outline-button" type="button">AI 模型設定</button>
           <button id="newThreadButton" class="primary-button" type="button" disabled>＋ 新討論</button>
@@ -136,14 +137,44 @@
       <div class="modal-top"><div><div id="projectDialogEyebrow" class="eyebrow">NEW PROJECT</div><h2 id="projectDialogTitle">建立專案</h2></div><button id="closeProjectDialog" class="subtle-icon" type="button">×</button></div>
       <label for="projectName">專案名稱</label><input id="projectName" maxlength="120" required placeholder="例如：我的 2D 遊戲">
       <label for="projectDescription">專案簡介</label><textarea id="projectDescription" rows="3" maxlength="3000" placeholder="描述專案用途、目前狀態與技術。"></textarea>
-      <label for="projectRepo">公開 GitHub Repository（選填）</label><input id="projectRepo" type="url" placeholder="https://github.com/owner/repository">
-      <p class="field-note">公開 Repository 會在討論時讀取 README、專案設定與部分主要原始碼。私有 Repository 目前尚未支援；這個版本只分析，不會直接推送修改。</p>
+      <div class="github-project-picker">
+        <div class="picker-heading"><strong>連結 GitHub Repository</strong><button id="manageGithubFromProject" class="text-button" type="button">管理 GitHub 連線</button></div>
+        <label for="projectGithubInstallation">GitHub 安裝帳號</label>
+        <select id="projectGithubInstallation"><option value="">使用公開網址（不連結帳號）</option></select>
+        <div class="repo-picker-row">
+          <div class="repo-picker-field">
+            <label for="projectGithubRepo">選擇 Repository</label>
+            <select id="projectGithubRepo" disabled><option value="">先選擇 GitHub 安裝帳號</option></select>
+          </div>
+          <button id="refreshGithubReposButton" class="outline-button" type="button" disabled>重新讀取</button>
+        </div>
+        <input id="projectGithubRepoId" type="hidden">
+        <input id="projectGithubDefaultBranch" type="hidden">
+      </div>
+      <label for="projectRepo">Repository 網址</label><input id="projectRepo" type="url" placeholder="https://github.com/owner/repository">
+      <p class="field-note">連結 GitHub App 後，可選取安裝時授權的公開或私有 Repository。未連結帳號時仍可分析公開網址。這一階段只讀取專案，尚不會推送修改。</p>
       <div id="projectError" class="inline-error" hidden></div>
       <div class="modal-actions"><button id="cancelProjectButton" class="outline-button" type="button">取消</button><button class="primary-button" type="submit">建立專案</button></div>
     </form>
   </dialog>
 
   
+  
+  <dialog id="githubSettingsDialog" class="modal">
+    <div class="modal-card github-settings-card">
+      <div class="modal-top">
+        <div><div class="eyebrow">GITHUB APP CONNECTION</div><h2>GitHub 連線</h2></div>
+        <button id="closeGithubSettings" class="subtle-icon" type="button" aria-label="關閉">×</button>
+      </div>
+      <p class="settings-intro">連結 GitHub App 後，你可以只授權選定的 Repository。PlumeCoreAI 不會要求你貼上 Personal Access Token。</p>
+      <div id="githubSetupNotice" class="service-warning" hidden></div>
+      <div id="githubConnectionList" class="github-connection-list"><div class="settings-loading">正在檢查 GitHub 連線…</div></div>
+      <button id="connectGithubButton" class="primary-button full-button" type="button">＋ 安裝／連結 PlumeCoreAI GitHub App</button>
+      <p class="field-note">連線憑證會加密儲存在 Supabase，不會傳回瀏覽器。</p>
+      <div class="modal-actions"><button id="closeGithubSettingsBottom" class="outline-button" type="button">關閉</button></div>
+    </div>
+  </dialog>
+
   <dialog id="aiSettingsDialog" class="modal ai-settings-modal">
     <form id="aiSettingsForm" class="modal-card">
       <div class="modal-top">
