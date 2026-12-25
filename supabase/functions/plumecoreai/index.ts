@@ -124,20 +124,23 @@ async function fetchPublicRepoContext(repoUrl) {
   };
   const candidates = blobs.filter(x => priority(x.path) < 9)
     .sort((a,b) => priority(a.path) - priority(b.path) || a.path.localeCompare(b.path)).slice(0, 9);
-  const excerpts = [];
-  let total = 0;
-  for (const file of candidates) {
-    if (total >= 24000) break;
+  const fileResults = await Promise.all(candidates.map(async file => {
     const rawPath = file.path.split("/").map(encodeURIComponent).join("/");
     const rawUrl = "https://raw.githubusercontent.com/" + owner + "/" + name + "/" + branchPath + "/" + rawPath;
     try {
       const response = await timedFetch(rawUrl, { headers: { "Accept": "text/plain" } }, 12000);
-      if (!response.ok) continue;
-      const body = (await response.text()).slice(0, Math.min(9000, 24000-total));
-      if (!body.trim()) continue;
-      excerpts.push("### " + file.path + "\\n" + body);
-      total += body.length;
-    } catch { /* Continue when one file is unavailable. */ }
+      if (!response.ok) return null;
+      const body = (await response.text()).slice(0, 9000);
+      return body.trim() ? { path: file.path, body } : null;
+    } catch { return null; }
+  }));
+  const excerpts = [];
+  let total = 0;
+  for (const item of fileResults) {
+    if (!item || total >= 24000) continue;
+    const body = item.body.slice(0, 24000-total);
+    excerpts.push("### " + item.path + "\\n" + body);
+    total += body.length;
   }
   return {
     fullName: owner + "/" + name, branch, commitSha, fileCount: excerpts.length,
