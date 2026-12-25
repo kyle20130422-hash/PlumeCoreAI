@@ -448,7 +448,6 @@ input::placeholder,textarea::placeholder{color:#637481}
 .settings-warning { color: #d7b985; }
 @media(max-width:760px) {
   .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
-  #aiSettingsButton { display: none; }
   .message-head { flex-wrap: wrap; }
   .message-head time { margin-left: 0; }
   .message-actions { margin-left: auto; }
