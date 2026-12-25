@@ -17,8 +17,20 @@ function showAuth(message = "") {
 }
 function escapeText(value) { return String(value ?? ""); }
 async function readableError(error) {
-  try { const data = await error.context.json(); return new Error(data.error || error.message); }
-  catch { return new Error(error.message || "請求失敗。"); }
+  try {
+    const data = await error.context.json();
+    const labels = { openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
+    const diagnostics = [...(Array.isArray(data.proposalErrors) ? data.proposalErrors : []),
+      ...(Array.isArray(data.errors) ? data.errors : [])]
+      .slice(0, 3)
+      .map(item => {
+        const provider = labels[item.provider] || item.provider || "AI 服務";
+        const detail = String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220);
+        return provider + "：" + detail;
+      });
+    const message = [data.error || error.message, ...diagnostics].filter(Boolean).join("\n");
+    return new Error(message || "請求失敗。");
+  } catch { return new Error(error.message || "請求失敗。"); }
 }
 function appRedirectUrl() {
   return new URL("./", window.location.href).href;
