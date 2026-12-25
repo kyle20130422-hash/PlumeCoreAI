@@ -1,15 +1,16 @@
 # PlumeCoreAI Cloud Workspace — Setup
 
-This repository now contains a static GitHub Pages client and a Supabase Edge Function for authenticated multi-AI discussions.
+This repository contains a static GitHub Pages client and Supabase Edge Functions for authenticated multi-AI discussions and GitHub App repository connections.
 
 ## What is already provisioned
 
 The following resources have already been created in the dedicated Tokyo Supabase project `zoercctgkiixuxkjjxpq` (`ap-northeast-1`):
 
-- Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`, and `pca_discussion_branches`.
+- Tables: `pca_projects`, `pca_threads`, `pca_messages`, `pca_change_requests`, `pca_usage`, `pca_discussion_branches`, `pca_github_connections`, and `pca_github_oauth_states`.
+- GitHub connection records are encrypted and accessible only to `service_role`; OAuth states are one-use and short-lived.
 - Subdiscussion branches have their own ownership policy; each message can be linked to a branch through `pca_messages.branch_id`.
 - Row Level Security policies that scope user records to `auth.uid()`.
-- Edge Function: `plumecoreai`, with JWT verification enabled.
+- Edge Functions: `plumecoreai` (JWT verification enabled) and `github-oauth` (JWT verification disabled for the OAuth callback, with manual user-JWT validation on all POST actions).
 - Atomic daily discussion quota function: `pca_consume_discussion`.
 - Default limit: 3 user-started discussions or subdiscussion continuations per user per UTC day.
 - At least two configured AI providers are required; a missing third provider no longer blocks collaboration.
@@ -128,7 +129,7 @@ PlumeCoreAI uses a GitHub App rather than asking users to paste a Personal Acces
 
    `https://zoercctgkiixuxkjjxpq.supabase.co/functions/v1/github-oauth`
 
-5. Leave **Request user authorization (OAuth) during installation** disabled. PlumeCoreAI starts authorization after the installation redirect so it can bind the installation to the currently signed-in PlumeCoreAI user.
+5. Leave **Request user authorization (OAuth) during installation** disabled. PlumeCoreAI starts authorization after the installation redirect so it can bind the installation to the currently signed-in PlumeCoreAI user. The web OAuth flow uses one-time state and PKCE (S256); the PKCE verifier is encrypted server-side until the callback completes.
 6. Enable expiring user access tokens. Do not enable Device Flow for this website flow.
 7. Under **Repository permissions**, set **Contents: Read-only** and **Metadata: Read-only** (required by GitHub).
 8. Under **Where can this GitHub App be installed?**, choose **Any account** if other PlumeCoreAI users should connect their own personal or organization repositories.
