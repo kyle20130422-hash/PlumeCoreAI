@@ -20,7 +20,7 @@ PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets 
 6. Users can continue any subdiscussion, and each reply is stored as a separate message.
 7. PlumeCoreAI records the decision and any modification requests.
 
-Each user can choose between two and ten participants per discussion, including repeated provider/model selections. The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A base discussion can use up to 10 proposal calls, 10 review calls, and one final synthesis call (up to 21 calls before any subdiscussion). AI-created subdiscussions and user-requested continuations can add more calls. Provider rate limits, model availability, and API billing still apply independently to each selected seat. The browser stores the signed-in user’s participant-seat and model selections locally; provider API keys remain server-side.
+The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A base discussion can use up to 10 proposal calls, 10 review calls, and one final synthesis call (up to 21 calls before any subdiscussion). AI-created subdiscussions and user-requested continuations can add more calls. Provider rate limits, model availability, and API billing still apply independently to each selected seat. The browser stores the signed-in user’s participant-seat and model selections locally; provider API keys remain server-side.
 
 ### Important current limitation
 
