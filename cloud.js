@@ -4,7 +4,7 @@ const config = window.PCLOUD_CONFIG || {};
 const SUPABASE_URL = config.url || "";
 const SUPABASE_PUBLISHABLE_KEY = config.publishableKey || "";
 const $ = (selector) => document.querySelector(selector);
-const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
+const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, editProjectId:null, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
 let supabase = null;
 
 function toast(message, error = false) {
@@ -85,7 +85,7 @@ function renderProjects() {
 }
 async function selectProject(id) {
   state.project = state.projects.find(x => x.id === id) || null; if (!state.project) return;
-  renderProjects(); $("#activeProjectTitle").textContent = state.project.name; $("#emptyProject").hidden = true; $("#workspace").hidden = false; $("#newThreadButton").disabled = false;
+  renderProjects(); $("#activeProjectTitle").textContent = state.project.name; $("#emptyProject").hidden = true; $("#workspace").hidden = false; $("#newThreadButton").disabled = false; $("#projectSettingsButton").disabled = false;
   $("#projectMeta").textContent = state.project.repo_url || state.project.description || "尚未新增專案說明";
   const { data, error } = await supabase.from("pca_threads").select("*").eq("project_id",id).order("updated_at",{ascending:false});
   if (error) return toast(error.message,true); state.threads = data || []; renderThreads();
@@ -313,6 +313,7 @@ async function saveModelSettings(event){
   state.providers.filter(p=>p.configured).forEach(p=>{
     const select=$("#aiSettingsList").querySelector('[data-provider-model="'+p.id+'"]');
     if(select&&select.value&&select.value!==p.model)next[p.id]=select.value;
+    else if(!select&&state.modelOverrides[p.id])next[p.id]=state.modelOverrides[p.id];
   });
   state.modelOverrides=next;
   try{localStorage.setItem(modelOverrideStorageKey(state.user.id),JSON.stringify(next));}
@@ -399,6 +400,26 @@ async function sendPrompt(event){
   }catch(error){toast(error.message||"AI 討論失敗。",true);await selectThread(threadId,branchId);await loadUsage();}
   finally{stopLiveUpdates();state.busy=false;$("#sendButton").disabled=false;$("#promptInput").disabled=false;$("#thinkingPanel").hidden=true;$("#promptInput").focus();}
 }
+async function openProjectSettings(){
+  if(!state.project)return;
+  state.editProjectId=state.project.id;
+  $("#projectDialogEyebrow").textContent="PROJECT SETTINGS";
+  $("#projectDialogTitle").textContent="編輯專案";
+  $("#projectName").value=state.project.name||"";
+  $("#projectDescription").value=state.project.description||"";
+  $("#projectRepo").value=state.project.repo_url||"";
+  $("#projectError").hidden=true;
+  $("#projectForm").querySelector('button[type="submit"]').textContent="儲存修改";
+  $("#projectDialog").showModal();
+}
+function resetProjectDialog(){
+  state.editProjectId=null;
+  $("#projectForm").reset();
+  $("#projectDialogEyebrow").textContent="NEW PROJECT";
+  $("#projectDialogTitle").textContent="建立專案";
+  $("#projectForm").querySelector('button[type="submit"]').textContent="建立專案";
+}
+
 async function createProject(event){
   event.preventDefault();$("#projectError").hidden=true;
   const name=$("#projectName").value.trim(),description=$("#projectDescription").value.trim(),repo=$("#projectRepo").value.trim();
@@ -412,18 +433,27 @@ async function createProject(event){
       return;
     }
   }
+  if(state.editProjectId){
+    const editId=state.editProjectId;
+    const {data,error}=await supabase.from("pca_projects").update({name,description,repo_url:repo,updated_at:new Date().toISOString()}).eq("id",editId).eq("user_id",state.user.id).select("*").single();
+    if(error){$("#projectError").textContent=error.message;$("#projectError").hidden=false;return;}
+    state.projects=state.projects.map(p=>p.id===editId?data:p);state.project=data;
+    resetProjectDialog();$("#projectDialog").close();renderProjects();await selectProject(data.id);
+    toast("專案資訊已更新。");return;
+  }
   const {data,error}=await supabase.from("pca_projects").insert({user_id:state.user.id,name,description,repo_url:repo}).select("*").single();
   if(error){$("#projectError").textContent=error.message;$("#projectError").hidden=false;return;}
-  $("#projectDialog").close();$("#projectForm").reset();state.projects.unshift(data);state.project=data;renderProjects();await selectProject(data.id);await createThread();toast("專案已建立。");
+  resetProjectDialog();$("#projectDialog").close();state.projects.unshift(data);state.project=data;renderProjects();await selectProject(data.id);await createThread();toast("專案已建立。");
 }
 function bind(){
   $("#authForm").addEventListener("submit",handleAuth);
   $("#googleSignInButton").addEventListener("click",handleGoogleAuth);
   $("#signOutButton").addEventListener("click",async()=>{await supabase.auth.signOut();state.user=null;showAuth();});
-  $("#newProjectButton").addEventListener("click",()=>$("#projectDialog").showModal());
-  $("#emptyCreateProject").addEventListener("click",()=>$("#projectDialog").showModal());
-  $("#closeProjectDialog").addEventListener("click",()=>$("#projectDialog").close());
-  $("#cancelProjectButton").addEventListener("click",()=>$("#projectDialog").close());
+  $("#newProjectButton").addEventListener("click",()=>{resetProjectDialog();$("#projectDialog").showModal();});
+  $("#emptyCreateProject").addEventListener("click",()=>{resetProjectDialog();$("#projectDialog").showModal();});
+  $("#projectSettingsButton").addEventListener("click",openProjectSettings);
+  $("#closeProjectDialog").addEventListener("click",()=>{$("#projectDialog").close();resetProjectDialog();});
+  $("#cancelProjectButton").addEventListener("click",()=>{$("#projectDialog").close();resetProjectDialog();});
   $("#projectForm").addEventListener("submit",createProject);
   $("#aiSettingsButton").addEventListener("click",openModelSettings);
   $("#closeAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
