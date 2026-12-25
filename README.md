@@ -13,13 +13,14 @@ PlumeCoreAI is a discussion-driven AI project workspace. Its cloud website lets 
 ### Discussion flow
 
 1. User signs in and creates a project.
-2. OpenAI, Gemini, and OpenRouter each propose an approach.
+2. Every configured provider independently proposes an approach (at least two providers are required).
 3. The configured models review all proposals, identify unresolved disagreements, and vote for an execution model.
-4. When a model finds a core issue unresolved, PlumeCoreAI opens a saved subdiscussion thread where the models debate it for up to two rounds.
-5. Users can open any subdiscussion and ask the models to revisit earlier conclusions; each reply is stored as a separate message.
-6. PlumeCoreAI records the selected model and any modification requests.
+4. When a model finds a core issue unresolved, PlumeCoreAI opens a saved subdiscussion thread where the models debate it.
+5. The selected model synthesizes the proposals, reviews, and subdiscussion into a direct answer for the user.
+6. Users can continue any subdiscussion, and each reply is stored as a separate message.
+7. PlumeCoreAI records the decision and any modification requests.
 
-The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A normal round uses up to six provider requests. When an AI requests a subdiscussion, that thread can add up to six more provider requests; each user-requested continuation is charged as another discussion against the daily quota.
+The cloud function enforces JWT authentication and checks a per-user daily discussion quota. The initial default is three discussions per user per UTC day. A base discussion uses up to three proposal calls, three review calls, and one final synthesis call (fewer when fewer providers are configured). An AI-created subdiscussion can add up to six more provider calls. Each user-requested continuation is charged as another discussion against the daily quota.
 
 ### Important current limitation
 
