@@ -9,7 +9,7 @@ let supabase = null;
 
 function toast(message, error = false) {
   const n = document.createElement("div"); n.className = "toast" + (error ? " error" : ""); n.textContent = message;
-  $("#toastRegion").append(n); setTimeout(() => n.remove(), 4500);
+  $("#toastRegion").append(n); setTimeout(() => n.remove(), error ? 9000 : 4500);
 }
 function showAuth(message = "") {
   $("#bootScreen").hidden = true; $("#authView").hidden = false; $("#appView").hidden = true;
