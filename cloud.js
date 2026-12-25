@@ -18,18 +18,19 @@ function showAuth(message = "") {
 function escapeText(value) { return String(value ?? ""); }
 async function readableError(error) {
   try {
-    const data = await error.context.json();
+    const response = error.context?.clone ? error.context.clone() : error.context;
+    const data = response ? await response.json() : {};
     const labels = { openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
     const diagnostics = [...(Array.isArray(data.proposalErrors) ? data.proposalErrors : []),
       ...(Array.isArray(data.errors) ? data.errors : [])]
       .slice(0, 3)
-      .map(item => {
-        const provider = labels[item.provider] || item.provider || "AI 服務";
-        const detail = String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220);
-        return provider + "：" + detail;
-      });
-    const message = [data.error || error.message, ...diagnostics].filter(Boolean).join("\n");
-    return new Error(message || "請求失敗。");
+      .map(item => (labels[item.provider] || item.provider || "AI 服務") + "：" +
+        String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220));
+    const base = String(data.error || error.message || "請求失敗。");
+    const message = diagnostics.length && !base.includes("各 AI 失敗原因")
+      ? base + "\n\n各 AI 失敗原因：\n" + diagnostics.join("\n")
+      : base;
+    return new Error(message);
   } catch { return new Error(error.message || "請求失敗。"); }
 }
 function appRedirectUrl() {
