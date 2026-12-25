@@ -52,6 +52,9 @@ async function sha256Hex(value: string) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
   return [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
 }
+async function sha256Base64Url(value: string) {
+  return base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
+}
 async function encryptionKey() {
   if (!GITHUB_APP_CLIENT_SECRET) throw new Error("GitHub App 尚未完成伺服器端設定。");
   const material = await crypto.subtle.importKey("raw", encoder.encode(GITHUB_APP_CLIENT_SECRET), "HKDF", false, ["deriveKey"]);
@@ -108,15 +111,16 @@ async function refreshConnection(admin: any, row: any) {
     throw new Error("GitHub 連線已到期，請重新連結 GitHub。");
   }
   const refreshToken = await decryptSecret(row.refresh_token_ciphertext);
+  const refreshForm = new URLSearchParams({
+    client_id: GITHUB_APP_CLIENT_ID,
+    client_secret: GITHUB_APP_CLIENT_SECRET,
+    grant_type: "refresh_token",
+    refresh_token: refreshToken
+  });
   const response = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
-    headers: { "Accept": "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: GITHUB_APP_CLIENT_ID,
-      client_secret: GITHUB_APP_CLIENT_SECRET,
-      grant_type: "refresh_token",
-      refresh_token: refreshToken
-    })
+    headers: { "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+    body: refreshForm.toString()
   });
   const data = await response.json();
   if (!response.ok || !data.access_token) {
@@ -186,13 +190,20 @@ Deno.serve(async (req: Request) => {
       const { data: oauthState, error: stateError } = await admin.from("pca_github_oauth_states")
         .update({ used_at: now })
         .eq("state_hash", stateHash).is("used_at", null).gt("expires_at", now)
-        .select("user_id,installation_id").maybeSingle();
-      if (stateError || !oauthState) return redirectToSite("error", undefined, "授權連結已失效，請重新連結 GitHub。");
-
+        .select("user_id,installation_id,code_verifier_ciphertext").maybeSingle();
+      if (stateError || !oauthState || !oauthState.code_verifier_ciphertext) return redirectToSite("error", undefined, "授權連結已失效，請重新連結 GitHub。");
+      const codeVerifier = await decryptSecret(oauthState.code_verifier_ciphertext);
+      const tokenForm = new URLSearchParams({
+        client_id: GITHUB_APP_CLIENT_ID,
+        client_secret: GITHUB_APP_CLIENT_SECRET,
+        code,
+        redirect_uri: CALLBACK_URL,
+        code_verifier: codeVerifier
+      });
       const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
         method: "POST",
-        headers: { "Accept": "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ client_id: GITHUB_APP_CLIENT_ID, client_secret: GITHUB_APP_CLIENT_SECRET, code, redirect_uri: CALLBACK_URL })
+        headers: { "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+        body: tokenForm.toString()
       });
       const tokenData = await tokenResponse.json();
       if (!tokenResponse.ok || !tokenData.access_token) {
@@ -265,8 +276,11 @@ Deno.serve(async (req: Request) => {
     const installationId = Number(body.installationId);
     if (!Number.isSafeInteger(installationId) || installationId <= 0) return json({ error: "GitHub 安裝 ID 無效。" }, 400, headers);
     const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const codeVerifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const codeChallenge = await sha256Base64Url(codeVerifier);
     const { error } = await admin.from("pca_github_oauth_states").insert({
       state_hash: await sha256Hex(state),
+      code_verifier_ciphertext: await encryptSecret(codeVerifier),
       user_id: user.id,
       installation_id: installationId,
       expires_at: isoAfter(600)
@@ -279,6 +293,8 @@ Deno.serve(async (req: Request) => {
     authorize.searchParams.set("state", state);
     authorize.searchParams.set("allow_signup", "false");
     authorize.searchParams.set("scope", "offline_access");
+    authorize.searchParams.set("code_challenge", codeChallenge);
+    authorize.searchParams.set("code_challenge_method", "S256");
     return json({ authorizeUrl: authorize.toString() }, 200, headers);
   }
 
