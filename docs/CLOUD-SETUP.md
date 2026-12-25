@@ -118,8 +118,8 @@ https://kyle20130422-hash.github.io/PlumeCoreAI/
 
 The current cloud milestone supports:
 
-- Email/password account creation and sign-in.
-- User-isolated project and discussion records.
+- Google sign-in for new accounts; existing email/password accounts can still sign in.
+- User-isolated project and discussion records, with editable project name, description, and public GitHub URL.
 - Independent proposals and cross-review from at least two configured providers: OpenAI, Gemini, and OpenRouter.
 - AI-created subdiscussion branches, saved branch history, follow-up prompts, and a synthesized user-facing answer.
 - Bounded read-only analysis of public GitHub repositories (README, common manifests, and selected source files), including a recorded commit SHA.
@@ -127,7 +127,7 @@ The current cloud milestone supports:
 - AI-generated modification requests, with user approve/reject controls.
 - A default limit of three user-started rounds per user per UTC day.
 
-This milestone is a **discussion and review workspace**, not yet an autonomous code editor. Public repository URLs are read-only analysis context. The function does not clone repositories, read private repositories, modify files, or push commits. Approving a modification request records approval; it does not apply a code patch. Sandboxed project import, repository permissions, diff review, code execution, and automatic patch application remain later milestones.
+This milestone is a **discussion and repository-analysis workspace**, not yet an autonomous code editor. Public repository URLs are read as read-only analysis context; selected key files and the commit SHA are recorded in the discussion. The function does not read private repositories, modify files, or push commits. Approving a modification request records approval; it does not apply a code patch. Sandboxed project import, repository permissions, diff review, code execution, and automatic patch application remain later milestones.
 
 A base discussion uses up to three proposal calls, three review calls, and one final synthesis call (fewer when fewer providers are configured). An AI-created subdiscussion adds up to six calls, and each user follow-up adds more calls. A failed provider call may reduce the number of available proposals or reviews. Model selections are browser-local and are not synced across devices. Usage quotas and provider account spending limits should be reviewed before opening the service publicly.
 
