@@ -4,7 +4,7 @@ const config = window.PCLOUD_CONFIG || {};
 const SUPABASE_URL = config.url || "";
 const SUPABASE_PUBLISHABLE_KEY = config.publishableKey || "";
 const $ = (selector) => document.querySelector(selector);
-const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, editProjectId:null, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
+const state = { user:null, projects:[], project:null, threads:[], thread:null, messages:[], requests:[], branches:[], activeBranchId:null, providers:[], modelOverrides:{}, githubConnections:[], githubRepositories:[], githubConfigured:false, githubRedirectHandled:false, editProjectId:null, dailyLimit:3, busy:false, pollTimer:null, pollBusy:false, threadSearch:"", authMode:"login" };
 let supabase = null;
 
 function toast(message, error = false) {
@@ -51,6 +51,167 @@ async function handleAuth(event) {
   } catch (error) { showAuth(error.message || "登入失敗。"); }
   finally { $("#authSubmit").disabled = false; }
 }
+
+async function githubInvoke(body) {
+  const {data,error}=await supabase.functions.invoke("github-oauth",{body});
+  if(error)throw await readableError(error);
+  if(data?.error)throw new Error(data.error);
+  return data||{};
+}
+async function loadGithubStatus() {
+  try {
+    const data=await githubInvoke({action:"status"});
+    state.githubConfigured=Boolean(data.configured);
+    state.githubConnections=data.connections||[];
+    renderGithubConnections();
+    populateProjectGithubInstallations($("#projectGithubInstallation")?.value||"");
+  } catch(error) {
+    state.githubConfigured=false;state.githubConnections=[];
+    renderGithubConnections(error.message||"無法讀取 GitHub 連線狀態。");
+  }
+}
+function renderGithubConnections(errorText="") {
+  const host=$("#githubConnectionList");if(!host)return;
+  host.replaceChildren();
+  const notice=$("#githubSetupNotice");notice.hidden=true;
+  if(!state.githubConfigured) {
+    notice.hidden=false;
+    notice.textContent="平台尚未完成 GitHub App 設定。管理者需要在 Supabase Edge Functions Secrets 設定 GITHUB_APP_CLIENT_ID、GITHUB_APP_CLIENT_SECRET、GITHUB_APP_SLUG。";
+  }
+  if(errorText) {
+    const error=document.createElement("div");error.className="settings-warning";error.textContent=errorText;host.append(error);
+  }
+  if(!state.githubConnections.length) {
+    const empty=document.createElement("div");empty.className="github-empty";
+    empty.textContent=state.githubConfigured?"目前尚未連結 GitHub 帳號。":"完成平台設定後，便能在這裡連結 GitHub。";
+    host.append(empty);
+  }
+  state.githubConnections.forEach(connection=>{
+    const row=document.createElement("div");row.className="github-connection-row";
+    const identity=document.createElement("div");identity.className="github-connection-identity";
+    const icon=document.createElement("span");icon.className="github-avatar";icon.textContent=(connection.github_login||"G").slice(0,1).toUpperCase();
+    const copy=document.createElement("div");
+    const name=document.createElement("strong");name.textContent="@"+connection.github_login;
+    const detail=document.createElement("small");detail.textContent="GitHub App 安裝 #"+connection.installation_id;
+    copy.append(name,detail);identity.append(icon,copy);
+    const remove=document.createElement("button");remove.type="button";remove.className="github-remove-button";remove.textContent="解除";
+    remove.addEventListener("click",async()=>{
+      if(!window.confirm("解除 @"+connection.github_login+" 的 GitHub App 連線？已綁定專案會保留網址，但不再能讀取私有 Repository。"))return;
+      try{await githubInvoke({action:"disconnect",installationId:connection.installation_id});toast("GitHub 連線已解除。");await loadGithubStatus();}
+      catch(e){toast(e.message||"解除 GitHub 連線失敗。",true);}
+    });
+    row.append(identity,remove);host.append(row);
+  });
+  $("#connectGithubButton").disabled=!state.githubConfigured;
+}
+async function openGithubSettings() {
+  $("#githubSettingsDialog").showModal();
+  await loadGithubStatus();
+}
+async function startGithubInstall() {
+  try {
+    const data=await githubInvoke({action:"start_install"});
+    if(!data.installUrl)throw new Error("GitHub App 安裝網址未設定。");
+    window.location.assign(data.installUrl);
+  } catch(error) {
+    $("#githubSetupNotice").hidden=false;
+    $("#githubSetupNotice").textContent=error.message||"GitHub App 尚未完成平台設定。";
+    toast(error.message||"無法啟動 GitHub 連線。",true);
+  }
+}
+async function handleGithubRedirect() {
+  if(state.githubRedirectHandled)return;
+  const params=new URLSearchParams(window.location.search);
+  const githubStatus=params.get("github");
+  const installationId=params.get("installation_id");
+  const setupAction=params.get("setup_action");
+  if(!githubStatus&&installationId&&setupAction==="install") {
+    state.githubRedirectHandled=true;
+    try {
+      const data=await githubInvoke({action:"begin",installationId});
+      history.replaceState({},document.title,window.location.pathname);
+      if(!data.authorizeUrl)throw new Error("GitHub 授權網址未取得。");
+      window.location.assign(data.authorizeUrl);
+    } catch(error) {
+      history.replaceState({},document.title,window.location.pathname);
+      toast(error.message||"無法啟動 GitHub OAuth 授權。",true);
+      $("#githubSettingsDialog").showModal();
+      renderGithubConnections(error.message||"授權啟動失敗。");
+    }
+    return;
+  }
+  if(githubStatus==="connected") {
+    state.githubRedirectHandled=true;
+    history.replaceState({},document.title,window.location.pathname);
+    await loadGithubStatus();
+    toast("GitHub 已成功連結。現在可以在專案設定中選擇 Repository。");
+  } else if(githubStatus==="error") {
+    state.githubRedirectHandled=true;
+    const reason=params.get("github_reason")||"GitHub 連線失敗。";
+    history.replaceState({},document.title,window.location.pathname);
+    toast(reason,true);
+    $("#githubSettingsDialog").showModal();
+    await loadGithubStatus();
+  }
+}
+function populateProjectGithubInstallations(selected="") {
+  const select=$("#projectGithubInstallation");if(!select)return;
+  const current=String(selected||"");
+  select.replaceChildren();
+  const none=document.createElement("option");none.value="";none.textContent="使用公開網址（不連結帳號）";select.append(none);
+  state.githubConnections.forEach(connection=>{
+    const option=document.createElement("option");
+    option.value=String(connection.installation_id);
+    option.textContent="@"+connection.github_login+" · 安裝 #"+connection.installation_id;
+    select.append(option);
+  });
+  select.value=state.githubConnections.some(x=>String(x.installation_id)===current)?current:"";
+  const installationId=select.value;
+  $("#refreshGithubReposButton").disabled=!installationId;
+  if(!installationId) {
+    const repoSelect=$("#projectGithubRepo");repoSelect.replaceChildren();
+    const option=document.createElement("option");option.value="";option.textContent="選擇 GitHub 安裝帳號後讀取";repoSelect.append(option);
+    repoSelect.disabled=true;state.githubRepositories=[];
+  }
+}
+async function loadGithubRepositories(installationId, selectedRepoId="") {
+  const repoSelect=$("#projectGithubRepo");
+  repoSelect.disabled=true;repoSelect.replaceChildren();
+  const loading=document.createElement("option");loading.value="";loading.textContent="正在讀取 Repository…";repoSelect.append(loading);
+  if(!installationId)return;
+  try {
+    const data=await githubInvoke({action:"repositories",installationId});
+    state.githubRepositories=data.repositories||[];
+    repoSelect.replaceChildren();
+    const blank=document.createElement("option");blank.value="";blank.textContent="不選擇 Repository";repoSelect.append(blank);
+    state.githubRepositories.forEach(repo=>{
+      const option=document.createElement("option");
+      option.value=String(repo.id);option.textContent=(repo.private?"🔒 ":"")+repo.fullName;
+      option.dataset.url=repo.url;option.dataset.defaultBranch=repo.defaultBranch;
+      repoSelect.append(option);
+    });
+    repoSelect.disabled=false;
+    if(selectedRepoId)repoSelect.value=String(selectedRepoId);
+    applySelectedGithubRepository();
+  } catch(error) {
+    repoSelect.replaceChildren();
+    const failed=document.createElement("option");failed.value="";failed.textContent=error.message||"讀取 Repository 失敗";repoSelect.append(failed);
+    repoSelect.disabled=true;toast(error.message||"讀取 GitHub Repository 失敗。",true);
+  }
+}
+function applySelectedGithubRepository() {
+  const repoSelect=$("#projectGithubRepo");
+  const option=repoSelect?.selectedOptions?.[0];
+  if(!option||!option.value) {
+    $("#projectGithubRepoId").value="";
+    $("#projectGithubDefaultBranch").value="";
+    return;
+  }
+  $("#projectGithubRepoId").value=option.value;
+  $("#projectGithubDefaultBranch").value=option.dataset.defaultBranch||"";
+  if(option.dataset.url)$("#projectRepo").value=option.dataset.url;
+}
+
 function modelOverrideStorageKey(userId) { return "plumecoreai:model-overrides:" + userId; }
 function loadModelOverrides(userId) {
   try {
@@ -63,7 +224,7 @@ async function enterWorkspace(user) {
   state.user = user; state.modelOverrides = loadModelOverrides(user.id);
   $("#bootScreen").hidden = true; $("#authView").hidden = true; $("#appView").hidden = false;
   $("#accountEmail").textContent = user.email || "已登入"; $("#accountAvatar").textContent = (user.email || "U")[0].toUpperCase();
-  await loadProjects(); await loadStatus(); await loadUsage();
+  await loadProjects(); await loadStatus(); await loadUsage(); await loadGithubStatus(); await handleGithubRedirect();
 }
 async function loadProjects() {
   const { data, error } = await supabase.from("pca_projects").select("*").order("updated_at", { ascending:false });
@@ -413,12 +574,15 @@ async function openProjectSettings(){
   $("#projectDescription").value=state.project.description||"";
   $("#projectRepo").value=state.project.repo_url||"";
   $("#projectError").hidden=true;
+  populateProjectGithubInstallations(String(state.project.github_installation_id||""));
+  if(state.project.github_installation_id)await loadGithubRepositories(String(state.project.github_installation_id),String(state.project.github_repo_id||""));
   $("#projectForm").querySelector('button[type="submit"]').textContent="儲存修改";
   $("#projectDialog").showModal();
 }
 function resetProjectDialog(){
-  state.editProjectId=null;
+  state.editProjectId=null;state.githubRepositories=[];
   $("#projectForm").reset();
+  populateProjectGithubInstallations("");
   $("#projectDialogEyebrow").textContent="NEW PROJECT";
   $("#projectDialogTitle").textContent="建立專案";
   $("#projectForm").querySelector('button[type="submit"]').textContent="建立專案";
@@ -427,25 +591,28 @@ function resetProjectDialog(){
 async function createProject(event){
   event.preventDefault();$("#projectError").hidden=true;
   const name=$("#projectName").value.trim(),description=$("#projectDescription").value.trim(),repo=$("#projectRepo").value.trim();
+  const githubInstallationId=Number($("#projectGithubInstallation").value)||null;
+  const githubRepoId=Number($("#projectGithubRepoId").value)||null;
+  const githubDefaultBranch=$("#projectGithubDefaultBranch").value||"";
   if (repo) {
     try {
       const parsedRepo = new URL(repo);
       if (parsedRepo.protocol !== "https:" || parsedRepo.hostname !== "github.com" || !/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(parsedRepo.pathname)) throw new Error("網址格式錯誤");
     } catch {
-      $("#projectError").textContent = "請輸入有效的公開 GitHub Repository 網址。";
+      $("#projectError").textContent = "請輸入有效的 GitHub Repository 網址。";
       $("#projectError").hidden = false;
       return;
     }
   }
   if(state.editProjectId){
     const editId=state.editProjectId;
-    const {data,error}=await supabase.from("pca_projects").update({name,description,repo_url:repo,updated_at:new Date().toISOString()}).eq("id",editId).eq("user_id",state.user.id).select("*").single();
+    const {data,error}=await supabase.from("pca_projects").update({name,description,repo_url:repo,github_installation_id:githubInstallationId,github_repo_id:githubRepoId,github_default_branch:githubDefaultBranch,updated_at:new Date().toISOString()}).eq("id",editId).eq("user_id",state.user.id).select("*").single();
     if(error){$("#projectError").textContent=error.message;$("#projectError").hidden=false;return;}
     state.projects=state.projects.map(p=>p.id===editId?data:p);state.project=data;
     resetProjectDialog();$("#projectDialog").close();renderProjects();await selectProject(data.id);
     toast("專案資訊已更新。");return;
   }
-  const {data,error}=await supabase.from("pca_projects").insert({user_id:state.user.id,name,description,repo_url:repo}).select("*").single();
+  const {data,error}=await supabase.from("pca_projects").insert({user_id:state.user.id,name,description,repo_url:repo,github_installation_id:githubInstallationId,github_repo_id:githubRepoId,github_default_branch:githubDefaultBranch}).select("*").single();
   if(error){$("#projectError").textContent=error.message;$("#projectError").hidden=false;return;}
   resetProjectDialog();$("#projectDialog").close();state.projects.unshift(data);state.project=data;renderProjects();await selectProject(data.id);await createThread();toast("專案已建立。");
 }
@@ -459,6 +626,22 @@ function bind(){
   $("#closeProjectDialog").addEventListener("click",()=>{$("#projectDialog").close();resetProjectDialog();});
   $("#cancelProjectButton").addEventListener("click",()=>{$("#projectDialog").close();resetProjectDialog();});
   $("#projectForm").addEventListener("submit",createProject);
+  $("#githubSettingsButton").addEventListener("click",openGithubSettings);
+  $("#closeGithubSettings").addEventListener("click",()=>$("#githubSettingsDialog").close());
+  $("#closeGithubSettingsBottom").addEventListener("click",()=>$("#githubSettingsDialog").close());
+  $("#connectGithubButton").addEventListener("click",startGithubInstall);
+  $("#manageGithubFromProject").addEventListener("click",()=>{ $("#projectDialog").close();openGithubSettings(); });
+  $("#projectGithubInstallation").addEventListener("change",async event=>{
+    const id=event.target.value;
+    populateProjectGithubInstallations(id);
+    if(id)await loadGithubRepositories(id);
+  });
+  $("#refreshGithubReposButton").addEventListener("click",()=>loadGithubRepositories($("#projectGithubInstallation").value,$("#projectGithubRepoId").value));
+  $("#projectGithubRepo").addEventListener("change",applySelectedGithubRepository);
+  $("#projectRepo").addEventListener("input",()=>{
+    const selected=$("#projectGithubRepo").selectedOptions?.[0];
+    if(selected?.dataset?.url!==$("#projectRepo").value){$("#projectGithubRepoId").value="";$("#projectGithubDefaultBranch").value="";}
+  });
   $("#aiSettingsButton").addEventListener("click",openModelSettings);
   $("#closeAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
   $("#cancelAiSettings").addEventListener("click",()=>$("#aiSettingsDialog").close());
