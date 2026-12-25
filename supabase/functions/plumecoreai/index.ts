@@ -504,15 +504,15 @@ Deno.serve(async (req) => {
     if (branchCreateError || !branch) continue;
     branchResults.push(branch);
     await addMessage(db, user.id, tid, "system", "AI 討論主持",
-      "AI 審查發現一個需要進一步釐清的問題，已建立子討論串：「" + branch.title + "」。三個 AI 將回到這個議題交換意見，再把結果帶回主討論。",
+      "AI 審查發現一個需要進一步釐清的問題，已建立子討論串：「" + branch.title + "」。本次參與的 AI 席位將回到這個議題交換意見，再把結果帶回主討論。",
       { stage: "branch_opened", branch_id: branch.id, title: branch.title });
 
     let priorRound = [];
     let finalRound = [];
     for (let roundNo = 1; roundNo <= 2; roundNo++) {
       const branchSystem = roundNo === 1
-        ? "你正在參與一個由 AI 主動建立的子討論串。請針對指定議題直接辯論，不要只附和其他 AI。逐一檢查原提案的假設、風險與可行性，提出證據與具體修正。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED。若你改變執行者建議，也輸出 EXECUTOR_VOTE: openai、gemini 或 openrouter。使用繁體中文。"
-        : "這是同一子討論串的第二輪。請逐一回應第一輪各 AI 的論點，指出你接受或反對的內容，並修正你先前不夠好的判斷。不要重複第一輪。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED；並重新確認 EXECUTOR_VOTE: openai、gemini 或 openrouter。使用繁體中文。";
+        ? "你正在參與一個由 AI 主動建立的子討論串。請針對指定議題直接辯論，不要只附和其他 AI。逐一檢查原提案的假設、風險與可行性，提出證據與具體修正。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED。並輸出 EXECUTOR_VOTE: <participant_id>，只能從提供的席位清單選擇一個席位 ID。使用繁體中文。"
+        : "這是同一子討論串的第二輪。請逐一回應第一輪各 AI 的論點，指出你接受或反對的內容，並修正你先前不夠好的判斷。不要重複第一輪。最後輸出 BRANCH_STATUS: RESOLVED 或 BRANCH_STATUS: UNRESOLVED；並重新確認 EXECUTOR_VOTE: <participant_id>，只能從提供的席位清單選擇一個席位 ID。使用繁體中文。";
       const branchPrompt = context + "\n\n原始需求：\n" + prompt + "\n\n子討論議題：" + branch.title +
         "\n建立原因：" + branch.reason + "\n\n原始提案與審查摘要：\n" +
         proposalPack + "\n\n先前子討論發言：\n" +
