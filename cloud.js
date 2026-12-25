@@ -25,7 +25,7 @@ async function readableError(error) {
       ...(Array.isArray(data.errors) ? data.errors : [])]
       .slice(0, 3)
       .map(item => (labels[item.provider] || item.provider || "AI 服務") + "：" +
-        String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220));
+        String(item.participantLabel || labels[item.provider] || item.provider || "AI 服務") + "：" + String(item.error || "未提供錯誤細節").replace(/Bearer\s+[^\s]+/gi, "Bearer [已遮蔽]").slice(0, 220));
     const base = String(data.error || error.message || "請求失敗。");
     const message = diagnostics.length && !base.includes("各 AI 失敗原因")
       ? base + "\n\n各 AI 失敗原因：\n" + diagnostics.join("\n")
@@ -440,6 +440,22 @@ async function loadStatus(){
     state.minimumParticipants=data.minimumParticipants||2;state.dailyLimit=data.dailyLimit||3;
     state.participants=loadParticipants(state.user.id,state.providers);renderProviders();
   }catch(e){$("#providerList").innerHTML='<div class="service-warning">雲端 AI 尚未完成平台金鑰設定。</div>';$("#providerCount").textContent="待設定";$("#usageText").textContent="AI 服務待設定";}
+}
+function renderProviders(){
+  const host=$("#providerList");host.replaceChildren();
+  const configured=state.providers.filter(p=>p.configured);
+  $("#providerCount").textContent=configured.length+" / "+state.providers.length+" 已設定";
+  state.providers.forEach(p=>{
+    const row=document.createElement("div");row.className="provider-row "+(p.configured?"configured":"missing");
+    const dot=document.createElement("i"),copy=document.createElement("div"),name=document.createElement("strong"),model=document.createElement("small");
+    name.textContent=p.label;model.textContent=p.configured?(p.model||"平台預設模型"):"平台未設定 API Key";
+    copy.append(name,model);row.append(dot,copy);host.append(row);
+  });
+  const warning=document.createElement("div");warning.className="service-warning";
+  if(!configured.length)warning.textContent="平台目前沒有已設定的 AI 供應商。";
+  else if(state.participants.length<2)warning.textContent="目前只有 "+state.participants.length+" 個 AI 席位；請開啟「AI 模型設定」新增至少兩個席位。";
+  else warning.textContent="本次將由 "+state.participants.length+" 個 AI 席位共同討論。";
+  host.append(warning);
 }
 function loadParticipants(userId,providers){
   const configured=providers.filter(p=>p.configured);
