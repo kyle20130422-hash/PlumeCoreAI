@@ -1,0 +1,50 @@
+name: Build PlumeCoreAI Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop-app/**"
+      - "package.json"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-desktop:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Validate desktop source
+        run: |
+          node --check desktop-app/main.cjs
+          node --check desktop-app/preload.cjs
+          node --check desktop-app/ui/renderer.js
+      - name: Build Windows installer
+        run: npm run desktop:dist
+      - name: Publish desktop installer
+        uses: ncipollo/release-action@v1
+        with:
+          tag: desktop-v0.1.0
+          name: PlumeCoreAI Desktop v0.1.0
+          body: |
+            PlumeCoreAI 原生 Windows 桌面版測試版本。
+
+            功能：本機 Ollama、對話紀錄、長期記憶、桌面截圖、逐次授權的滑鼠鍵盤操作、應用程式啟動與工作區檔案操作。
+
+            注意：模型執行電腦操作前會顯示授權視窗。Ollama 與模型權重不包含在安裝檔。
+          artifacts: release/*.exe
+          allowUpdates: true
+          replacesArtifacts: true
+          makeLatest: false
+          prerelease: true
