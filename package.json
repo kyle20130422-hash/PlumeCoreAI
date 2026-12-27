@@ -1,6 +1,6 @@
 {
   "name": "plumecoreai",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Local-first multi-provider browser AI workspace",
   "type": "module",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server/index.mjs",
     "test": "node --test",
-    "check": "node --check server/catalog.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check server/index.mjs && node --check public/app.js && node --check cloud.js && node --check tests/store.test.mjs && node --check local-agent/agent.mjs && node --check desktop-app/workspace.cjs && node --check tests/workspace.test.cjs && node --check desktop-app/change-review.cjs && node --check tests/change-review.test.cjs && node --check desktop-app/ollama-protocol.cjs && node --check tests/ollama-protocol.test.cjs && node --check desktop-app/main.cjs && node --check desktop-app/preload.cjs && node --check desktop-app/ui/renderer.js",
+    "check": "node --check server/catalog.mjs && node --check server/store.mjs && node --check server/providers.mjs && node --check server/index.mjs && node --check public/app.js && node --check cloud.js && node --check tests/store.test.mjs && node --check local-agent/agent.mjs && node --check desktop-app/workspace.cjs && node --check tests/workspace.test.cjs && node --check desktop-app/change-review.cjs && node --check tests/change-review.test.cjs && node --check desktop-app/ollama-protocol.cjs && node --check tests/ollama-protocol.test.cjs && node --check desktop-app/media-tools.cjs && node --check desktop-app/media-renderer.js && node --check tests/media-tools.test.cjs && node --check desktop-app/main.cjs && node --check desktop-app/preload.cjs && node --check desktop-app/ui/renderer.js",
     "desktop:dev": "electron .",
     "desktop:dist": "electron-builder --win nsis --publish never"
   },
