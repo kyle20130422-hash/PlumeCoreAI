@@ -147,7 +147,7 @@ test("searches across source files with line numbers and skips binary/dependency
 
 test("bounds project search results and rejects empty queries", async t => {
   const root = await makeWorkspace(t);
-  await writeWorkspaceFile(root, "a.txt", "needle\\nneedle\\nneedle");
+  await writeWorkspaceFile(root, "a.txt", ["needle", "needle", "needle"].join("\\n"));
   await assert.rejects(searchWorkspaceFiles(root, ""), /不可空白/);
   const result = await searchWorkspaceFiles(root, "needle", { maxMatches: 2 });
   assert.equal(result.matches.length, 2);
