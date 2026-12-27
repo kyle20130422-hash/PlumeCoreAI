@@ -882,6 +882,16 @@ function projectNotebookContext() {
   const notebook = getCurrentProjectNotebook();
   return notebook.entries.length ? notebook.entries.map((item, index) => (index + 1) + ". " + item.content).join("\\n") : "目前沒有專案筆記。";
 }
+async function captureProjectNotebookNote(content, participant, discussion) {
+  const note = extractProjectNotebookNote(content);
+  if (!note) return false;
+  const result = addProjectNotebookEntry({ content: note, source: participant.seatName + "（" + participant.provider + "／" + participant.model + "）", discussionId: discussion.id });
+  if (result.added) {
+    await saveStore();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:event", { type: "project-notebook-update", notebook: getCurrentProjectNotebook() });
+  }
+  return result.added;
+}
 
 function publishDiscussion(discussion) {
   if (!discussion) return;
@@ -953,9 +963,12 @@ async function runDiscussionThread(discussion, modules, signal) {
       const content = await callDiscussionParticipant(
         participant,
         profileBySeat.get(participant.seatId),
-        buildProposalPrompt(discussion, participant, store.settings.workspacePath),
+        buildProposalPrompt(discussion, participant, store.settings.workspacePath) +
+          "\\n\\n【本專案共用筆記本】\\n" + projectNotebookContext() +
+          "\\n若本輪產生值得所有未來討論沿用的穩定專案知識、已確認決策或重要限制，請在回答最後加上 <PROJECT_NOTE>一段精簡筆記</PROJECT_NOTE>。只有真正長期有用才寫；一般建議、未驗證猜測、臨時待辦不要寫。沒有值得保存的內容就不要輸出標籤。",
         signal
       );
+      await captureProjectNotebookNote(content, participant, discussion);
       const message = appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
         seatName: participant.seatName,
@@ -1006,9 +1019,12 @@ async function runDiscussionThread(discussion, modules, signal) {
       const content = await callDiscussionParticipant(
         participant,
         profileBySeat.get(participant.seatId),
-        buildReviewPrompt(discussion, participant, proposals),
+        buildReviewPrompt(discussion, participant, proposals) +
+          "\\n\\n【本專案共用筆記本】\\n" + projectNotebookContext() +
+          "\\n若審查中發現值得所有未來討論沿用的穩定事實、重要限制或修正後決策，請在投票格式行之前加上 <PROJECT_NOTE>一段精簡筆記</PROJECT_NOTE>。只有真正長期有用才寫；不要保存一般意見或未驗證猜測。",
         signal
       );
+      await captureProjectNotebookNote(content, participant, discussion);
       const vote = parseDiscussionVote(content, discussion.participants);
       const message = appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
@@ -1060,9 +1076,12 @@ async function runDiscussionThread(discussion, modules, signal) {
     const decision = await callDiscussionParticipant(
       moderator,
       profileBySeat.get(moderator.seatId),
-      buildDecisionPrompt(discussion, proposals, reviews),
+      buildDecisionPrompt(discussion, proposals, reviews) +
+        "\\n\\n【本專案共用筆記本】\\n" + projectNotebookContext() +
+        "\\n若最終決議確認了值得長期保留的專案規則、架構決策或重要限制，請在最後加上 <PROJECT_NOTE>一段精簡筆記</PROJECT_NOTE>。只有穩定且有長期價值的資訊才寫。",
       signal
     );
+    await captureProjectNotebookNote(decision, moderator, discussion);
     discussion.decision = decision;
     appendDiscussionMessage(discussion, {
       seatId: moderator.seatId,
