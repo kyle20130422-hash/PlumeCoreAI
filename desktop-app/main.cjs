@@ -7,27 +7,33 @@ const { execFile, spawn } = require("node:child_process");
 const { promisify } = require("node:util");
 const {
   resolveWorkspacePath, relativePathForDisplay, listWorkspaceDirectory,
-  listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, writeWorkspaceFile, editWorkspaceFile
+  listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, searchWorkspaceFiles, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
 const { validateMediaSpec, parseMediaTextCommand } = require("./media-tools.cjs");
+const { validate3DScene } = require("./scene3d-tools.cjs");
+const { BLENDER_VERSION, installBlender, removeBlender } = require("./blender-module.cjs");
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "0.6.0";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
   model: "",
   workspacePath: path.join(os.homedir(), "Documents", "PlumeCoreAI"),
   allowComputerControl: true,
-  rememberChats: true
+  rememberChats: true,
+  threeDEngineRoot: "",
+  threeDEnginePath: ""
 };
 
 let mainWindow;
-let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [] };
+let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [] };
 let storeFile = "";
 let lastCaptureSize = null;
+let currentTaskId = "";
+let threeDEngineInstalling = false;
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function makeId() { return crypto.randomUUID(); }
@@ -48,10 +54,11 @@ async function loadStore() {
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
       memories: Array.isArray(parsed.memories) ? parsed.memories : [],
       pendingChanges: Array.isArray(parsed.pendingChanges) ? parsed.pendingChanges : [],
-      changeHistory: Array.isArray(parsed.changeHistory) ? parsed.changeHistory : []
+      changeHistory: Array.isArray(parsed.changeHistory) ? parsed.changeHistory : [],
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 60) : []
     };
   } catch {
-    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [] };
+    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [] };
     await saveStore();
   }
   await fs.mkdir(store.settings.workspacePath, { recursive: true }).catch(() => {});
@@ -111,8 +118,58 @@ function recentMemoryContext(prompt) {
   return scored.slice(0, 12).map(x => "- " + x.memory.content);
 }
 
+function updateTask(taskId, updates) {
+  const task = store.tasks.find(item => item.id === String(taskId || ""));
+  if (!task) return null;
+  Object.assign(task, updates, { updatedAt: new Date().toISOString() });
+  if (Array.isArray(updates.activeFiles)) task.activeFiles = [...new Set(updates.activeFiles)].slice(0, 40);
+  if (updates.eventText) {
+    task.events = Array.isArray(task.events) ? task.events : [];
+    task.events.unshift({ at: task.updatedAt, text: String(updates.eventText).slice(0, 240) });
+    task.events = task.events.slice(0, 18);
+    delete task.eventText;
+  }
+  return task;
+}
+
 function emitAgentEvent(payload) {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:event", payload);
+  const task = store.tasks.find(item => item.id === currentTaskId);
+  if (task) {
+    if (payload.type === "thinking") {
+      updateTask(task.id, { phase: "正在分析與規劃", progress: Math.max(task.progress || 0, 12), eventText: payload.text });
+    } else if (payload.type === "assistant-progress") {
+      updateTask(task.id, { phase: "正在整理工具結果", progress: Math.max(task.progress || 0, 24), eventText: payload.text });
+    } else if (payload.type === "tool") {
+      const labels = {
+        project_tree: "分析專案結構", project_search: "搜尋跨檔案程式碼",
+        file_list: "列出專案檔案", file_read: "讀取專案檔案",
+        file_write: "建立檔案草稿", file_edit: "修改檔案草稿", file_delete: "建立刪除草稿",
+        project_run_command: "執行測試或建置",
+        media_create_image: "製作 2D 圖片", media_create_video: "製作 2D 動畫",
+        media_create_3d_video: "製作 3D 影片"
+      };
+      const files = [...(task.activeFiles || [])];
+      if (payload.args?.path) files.push(String(payload.args.path));
+      updateTask(task.id, {
+        phase: labels[payload.name] || "執行工具",
+        activeTool: payload.name || "",
+        progress: Math.min(92, Math.max(task.progress || 0, 28 + Math.min(50, (task.events?.length || 0) * 4))),
+        activeFiles: files,
+        eventText: (labels[payload.name] || payload.name || "工具") + (payload.args?.path ? "：" + payload.args.path : "")
+      });
+    } else if (payload.type === "review-change") {
+      if (payload.action === "staged") {
+        updateTask(task.id, { status: "waiting_review", phase: "等待你審查檔案變更", progress: 90, eventText: "待審查：" + payload.path, activeFiles: [...(task.activeFiles || []), payload.path] });
+      } else if (payload.action === "applied") {
+        updateTask(task.id, { phase: "檔案已套用，尚待測試", eventText: "已套用：" + payload.path });
+      } else if (payload.action === "rejected") {
+        updateTask(task.id, { phase: "使用者拒絕了變更", eventText: "已拒絕：" + payload.path });
+      }
+    } else if (payload.type === "media-created") {
+      updateTask(task.id, { phase: "素材已完成", progress: 96, eventText: "已產生：" + payload.path, activeFiles: [...(task.activeFiles || []), payload.path] });
+    }
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:event", { ...payload, task: task ? clone(task) : null });
 }
 
 async function requestApproval(title, message, detail) {
