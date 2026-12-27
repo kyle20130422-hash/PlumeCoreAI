@@ -563,6 +563,7 @@ async function runAgent(conversation, userText) {
     "file_write 和 file_edit 只會產生待審查草稿，不會直接改動磁碟。每次草稿成功後要說明它已出現在「變更審查」面板，等待使用者接受；不可說檔案已建立或已修改。",
     "file_read 若回報待審查草稿，代表讀到的是草稿內容而不是磁碟檔案。使用者接受所有相關變更前，不要宣稱測試已對新版本通過。",
     "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon，不可產生或執行任意腳本。",
+    "文字指令相容模式：如果你沒有成功呼叫工具函式，仍須製作素材時，請輸出一個且僅一個文字指令區塊：先輸出 [[PLUME_MEDIA_COMMAND]]，下一段放置 JSON 物件，格式為 {\"tool\":\"media_create_image\",\"args\":{...}} 或將 tool 設為 media_create_video，最後輸出 [[/PLUME_MEDIA_COMMAND]]。區塊外可保留簡短說明。主程式只接受這兩個素材工具，會再次驗證路徑、尺寸、顏色、元素與動畫參數，並跳出 Windows 原生授權視窗。禁止在指令區塊內放入 JavaScript、HTML、PowerShell、CMD、shell 命令或其他工具名稱。",
     "媒體指令規則：先規劃構圖、背景、配色與最多 80 個畫面元素；位置以左上角為原點，單位為像素；fill/stroke 使用 #RRGGBB 色碼。圖片尺寸最多 2048 × 2048；影片最多 1280 × 720、12 秒、30 FPS。影片用 motion.from/motion.to 描述座標、縮放、旋轉、不透明度，並可設定 easing。請將檔案放在工作區內，例如 generated/poster.png 或 generated/intro.webm。",
     "媒體工具成功會在取得 Windows 原生授權後直接建立新檔，不進入文字差異審查；它會拒絕覆寫任何已存在的檔案。只有工具回報成功後才能宣稱素材已完成，並告知使用者到「專案檔案」預覽。這套工具產生的是 Canvas 繪製式圖像與動態圖形，不是照片級擴散模型；若使用者要求寫實照片，必須說明目前限制，不可偽稱已生成。",
     "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write、file_edit 或 file_delete 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
@@ -618,7 +619,7 @@ async function runAgent(conversation, userText) {
       }
       if (textMediaCommand) {
         if (textMediaCommand.remainingText) {
-          messages.push({ role: "assistant", content: textMediaCommand.remainingText });
+          messages.push({ role: "assistant", content: textMediaCommand.remainingText || "我將依照素材指令製作。" });
         }
         const name = textMediaCommand.tool;
         emitAgentEvent({ type: "tool", name, status: "awaiting-approval", args: textMediaCommand.args });
