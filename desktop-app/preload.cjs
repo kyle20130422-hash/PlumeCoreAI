@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("plume", {
   getState: () => ipcRenderer.invoke("app:get-state"),
   listModels: () => ipcRenderer.invoke("app:list-models"),
+  testModelTools: model => ipcRenderer.invoke("app:test-model-tools", model),
   getConversation: id => ipcRenderer.invoke("app:get-conversation", id),
   createConversation: () => ipcRenderer.invoke("app:create-conversation"),
   saveConversation: value => ipcRenderer.invoke("app:save-conversation", value),
