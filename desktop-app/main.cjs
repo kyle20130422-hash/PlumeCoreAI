@@ -1034,6 +1034,8 @@ async function startDiscussionThread(input, source = "user") {
   }
 
   activeDiscussionId = discussion.id;
+  discussion.status = "running";
+  await saveDiscussion(discussion, "多 AI 討論已啟動", 2);
   try {
     return await runDiscussionThread(discussion, modules);
   } catch (error) {
@@ -1269,7 +1271,11 @@ ipcMain.handle("app:discover-ai-provider-models-input", async (_event, input) =>
 });
 ipcMain.handle("app:delete-ai-provider", async (_event, id) => {
   const modules = await getProviderModules();
-  return await modules.providerStore.deleteProfile(String(id || ""));
+  const targetId = String(id || "");
+  const result = await modules.providerStore.deleteProfile(targetId);
+  store.settings.discussionParticipantProfileIds = store.settings.discussionParticipantProfileIds.filter(value => value !== targetId);
+  await saveStore();
+  return result;
 });
 ipcMain.handle("app:discover-ai-provider-models", async (_event, id) => {
   const modules = await getProviderModules();
