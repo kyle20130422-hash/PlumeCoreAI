@@ -225,8 +225,9 @@ const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "file_read", description: "讀取目前專案工作區內的 UTF-8 文字檔。只能讀取已選定工作區範圍內的檔案。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "file_write", description: "提出建立新檔案或覆寫檔案的變更草稿。草稿會出現在使用者的變更審查面板；在使用者接受前，絕對不可說檔案已寫入。path 使用相對於專案根目錄的路徑，例如 src/main.js。", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string", maxLength: 150000 } }, required: ["path", "content"] } } },
   { type: "function", function: { name: "file_edit", description: "對既有文字檔提出精確片段替換草稿。預設搜尋內容必須只出現一次；replaceAll=true 才會全部替換。修改只會加入變更審查面板，在使用者接受前不會寫入實際檔案。", parameters: { type: "object", properties: { path: { type: "string" }, search: { type: "string", maxLength: 30000 }, replace: { type: "string", maxLength: 30000 }, replaceAll: { type: "boolean" } }, required: ["path", "search", "replace"] } } },
-  { type: "function", function: { name: "media_create_image", description: "依照結構化畫面描述製作 PNG 圖片。只能使用 rect、circle、line、text、polygon 元素；不可提供程式碼。每個元素使用 x/y/width/height、fill、stroke、text、fontSize 等欄位。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
-    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon"] },
+  { type: "function", function: { name: "media_create_image", description: "依照結構化畫面描述製作 PNG 圖片。只能使用 rect、circle、line、text、polygon、path 元素；pathData 只可使用 M/L/H/V/C/Q/Z 向量路徑命令；不可提供程式碼。每個元素使用 x/y/width/height、fill、stroke、text、fontSize 等欄位。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
+    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon", "path"] },
+    pathData: { type: "string", maxLength: 5000 },
     x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" },
     radius: { type: "number" }, fill: { type: "string" }, stroke: { type: "string" }, lineWidth: { type: "number" },
     opacity: { type: "number" }, rotation: { type: "number" }, text: { type: "string" }, fontSize: { type: "number" },
@@ -562,7 +563,7 @@ async function runAgent(conversation, userText) {
     "當使用者要求建立、生成、修改、除錯、重構或擴充程式專案時，必須實際讀取專案並提出檔案變更草稿，而不是只在聊天中貼程式碼。",
     "file_write 和 file_edit 只會產生待審查草稿，不會直接改動磁碟。每次草稿成功後要說明它已出現在「變更審查」面板，等待使用者接受；不可說檔案已建立或已修改。",
     "file_read 若回報待審查草稿，代表讀到的是草稿內容而不是磁碟檔案。使用者接受所有相關變更前，不要宣稱測試已對新版本通過。",
-    "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon，不可產生或執行任意腳本。",
+    "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon、path；向量路徑只允許 M/L/H/V/C/Q/Z 命令，不可產生或執行任意腳本。",
     "文字指令相容模式：如果你沒有成功呼叫工具函式，仍須製作素材時，請輸出一個且僅一個文字指令區塊：先輸出 [[PLUME_MEDIA_COMMAND]]，下一段放置 JSON 物件，格式為 {\"tool\":\"media_create_image\",\"args\":{...}} 或將 tool 設為 media_create_video，最後輸出 [[/PLUME_MEDIA_COMMAND]]。區塊外可保留簡短說明。主程式只接受這兩個素材工具，會再次驗證路徑、尺寸、顏色、元素與動畫參數，並跳出 Windows 原生授權視窗。禁止在指令區塊內放入 JavaScript、HTML、PowerShell、CMD、shell 命令或其他工具名稱。",
     "媒體指令規則：先規劃構圖、背景、配色與最多 80 個畫面元素；位置以左上角為原點，單位為像素；fill/stroke 使用 #RRGGBB 色碼。圖片尺寸最多 2048 × 2048；影片最多 1280 × 720、12 秒、30 FPS。影片用 motion.from/motion.to 描述座標、縮放、旋轉、不透明度，並可設定 easing。請將檔案放在工作區內，例如 generated/poster.png 或 generated/intro.webm。",
     "媒體工具成功會在取得 Windows 原生授權後直接建立新檔，不進入文字差異審查；它會拒絕覆寫任何已存在的檔案。只有工具回報成功後才能宣稱素材已完成，並告知使用者到「專案檔案」預覽。這套工具產生的是 Canvas 繪製式圖像與動態圖形，不是照片級擴散模型；若使用者要求寫實照片，必須說明目前限制，不可偽稱已生成。",
