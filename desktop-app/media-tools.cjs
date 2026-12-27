@@ -80,7 +80,7 @@ function normalizeElement(element, index, duration) {
   };
   if (type === "path") {
     const pathData = String(element.pathData || "").trim();
-    if (!pathData || pathData.length > 5000 || !/[Mm]/.test(pathData) || /[^MmLlHhVvCcQqZz0-9.,+\\-\\s]/.test(pathData)) {
+    if (!pathData || pathData.length > 5000 || !/[Mm]/.test(pathData) || /[^MmLlHhVvCcQqZz0-9.,+\-\s]/.test(pathData)) {
       throw new Error("向量路徑只能使用 M/L/H/V/C/Q/Z 繪圖命令及數字參數，且不得超過 5000 字元。");
     }
     normalized.pathData = pathData;
