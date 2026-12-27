@@ -462,7 +462,7 @@ const TOOL_DEFINITIONS = [
     } }
   }, required: ["type"] } } }, required: ["path", "width", "height", "elements"] } } },
   { type: "function", function: { name: "media_create_3d_video", description: "呼叫已選擇安裝的 Blender 模組，依照 3D 場景 JSON 產生 MP4 影片與 .blend 專案。只支援 cube、sphere、ico_sphere、cylinder、cone、torus、plane、monkey、text 物件；透過 keyframes 設定動畫。不接受 Python 腳本或外部指令。若 3D 模組尚未安裝，請請使用者到 3D 影片工坊自願安裝。製作前會跳出原生授權視窗。", parameters: { type: "object", properties: {
-    path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, fps: { type: "integer" },
+    path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, fps: { type: "integer" }, quality: { type: "string", enum: ["draft", "standard", "high"] },
     frameStart: { type: "integer" }, frameEnd: { type: "integer" }, samples: { type: "integer" }, background: { type: "string" },
     camera: { type: "object", properties: { location: { type: "array", items: { type: "number" } }, target: { type: "array", items: { type: "number" } }, lens: { type: "number" } } },
     lights: { type: "array", maxItems: 8, items: { type: "object", properties: {
@@ -487,6 +487,7 @@ const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "computer_click", description: "在螢幕指定座標按一下滑鼠。座標以截圖左上角為原點。", parameters: { type: "object", properties: { x: { type: "integer", minimum: 0, maximum: 20000 }, y: { type: "integer", minimum: 0, maximum: 20000 }, button: { type: "string", enum: ["left", "right"] } }, required: ["x", "y"] } } },
   { type: "function", function: { name: "computer_type_text", description: "將文字輸入目前取得焦點的應用程式。", parameters: { type: "object", properties: { text: { type: "string", maxLength: 2000 } }, required: ["text"] } } },
   { type: "function", function: { name: "computer_keypress", description: "送出一個受限制的鍵盤快捷鍵。", parameters: { type: "object", properties: { key: { type: "string", enum: ["ENTER", "TAB", "ESC", "BACKSPACE", "DELETE", "CTRL+A", "CTRL+C", "CTRL+V", "CTRL+S", "ALT+TAB"] } }, required: ["key"] } } },
+  { type: "function", function: { name: "discussion_create_thread", description: "建立獨立的多 AI 討論串，使用者設定的 2 至 10 個 AI 席位會先獨立提案，再互相審查與投票，最後由主持代理整理決議。只適合需要多模型交叉意見的複雜規劃或設計；每次會使用已設定的討論席位並可能產生 API 費用，程式會先要求使用者授權。請提供 title 與完整 prompt。", parameters: { type: "object", properties: { title: { type: "string", maxLength: 120 }, prompt: { type: "string", maxLength: 12000 } }, required: ["title", "prompt"] } } },
   { type: "function", function: { name: "memory_search", description: "搜尋使用者已保存的長期記憶。", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } },
   { type: "function", function: { name: "memory_save", description: "將使用者明確要求記住的資訊保存為長期記憶。儲存前會詢問使用者。", parameters: { type: "object", properties: { content: { type: "string", maxLength: 1500 } }, required: ["content"] } } }
 ];
@@ -568,6 +569,19 @@ async function executeTool(name, args, conversationId = "") {
   const requiresControl = name.startsWith("computer_") || name.startsWith("file_") || name.startsWith("project_") || name.startsWith("media_");
   if (requiresControl && !store.settings.allowComputerControl) {
     return { content: "使用者目前已在設定中停用電腦操作權限。", images: [] };
+  }
+
+  if (name === "discussion_create_thread") {
+    const discussion = await startDiscussionThread({
+      title: String(args?.title || "AI 代理討論"),
+      prompt: String(args?.prompt || ""),
+      profileIds: store.settings.discussionParticipantProfileIds
+    }, "agent");
+    return {
+      content: "AI 討論串已建立並完成。討論標題：" + discussion.title + "\n最終決議：\n" +
+        (discussion.decision || "討論未能產生最終決議，請在 AI 討論室查看各代理紀錄。"),
+      images: []
+    };
   }
 
   if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});
@@ -812,7 +826,8 @@ async function runAgent(conversation, userText) {
     "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon、path；向量路徑只允許 M/L/H/V/C/Q/Z 命令，不可產生或執行任意腳本。",
     "文字指令相容模式：如果你沒有成功呼叫工具函式，仍須製作素材時，請輸出一個且僅一個文字指令區塊：先輸出 [[PLUME_MEDIA_COMMAND]]，下一段放置 JSON 物件，格式為 {\"tool\":\"media_create_image\",\"args\":{...}} 或將 tool 設為 media_create_video 或 media_create_3d_video，最後輸出 [[/PLUME_MEDIA_COMMAND]]。區塊外可保留簡短說明。主程式只接受這三個素材工具，會再次驗證路徑、尺寸、顏色、元素與動畫參數，並跳出 Windows 原生授權視窗。禁止在指令區塊內放入 JavaScript、HTML、PowerShell、CMD、shell 命令或其他工具名稱。",
     "媒體指令規則：先規劃構圖、背景、配色與最多 80 個畫面元素；位置以左上角為原點，單位為像素；fill/stroke 使用 #RRGGBB 色碼。圖片尺寸最多 2048 × 2048；影片最多 1280 × 720、12 秒、30 FPS。影片用 motion.from/motion.to 描述座標、縮放、旋轉、不透明度，並可設定 easing。請將檔案放在工作區內，例如 generated/poster.png 或 generated/intro.webm。",
-    "3D 影片製作：使用 media_create_3d_video 以 Blender 製作真正的 3D 場景與 MP4 動畫。模型只輸出 JSON 物件，不要產生 Python。物件支援 cube、sphere、ico_sphere、cylinder、cone、torus、plane、monkey、text；每個物件可設定位置、旋轉、縮放、材質顏色、金屬度、粗糙度及 keyframes。可以設定相機、燈光、背景和輸出解析度。最多 80 個物件、8 盞燈、360 格、1920×1080、30 FPS。必須將 3D 工坊模組已安裝作為前置條件；如果尚未安裝，先告訴使用者到「3D 影片工坊」自行選擇安裝，不可自行下載或安裝。輸出 MP4 及同名 .blend 專案。",
+    "3D 影片製作：使用 media_create_3d_video 以 Blender 製作真正的 3D 場景與 MP4 動畫。模型只輸出 JSON 物件，不要產生 Python。預設使用省資源草稿品質 quality=draft、854×480 以下、24 FPS 以下、8 samples 以下、最多 120 格及 30 個物件；除非使用者明確要求，否則不要提高畫質。物件支援 cube、sphere、ico_sphere、cylinder、cone、torus、plane、monkey、text；每個物件可設定位置、旋轉、縮放、材質顏色、金屬度、粗糙度及 keyframes。可以設定相機、燈光及背景。必須將 3D 工坊模組已安裝作為前置條件；如果尚未安裝，先告訴使用者到「3D 影片工坊」自行選擇安裝，不可自行下載或安裝。輸出 MP4 及同名 .blend 專案。",
+    "多 AI 協作：當使用者要求多模型討論、比較重大架構方案、進行不同觀點審查，或明確要求 AI 自行建立討論串時，使用 discussion_create_thread。這會呼叫使用者在「AI 討論室」設定的 2 至 10 個 AI 席位，先獨立提案，再進行交叉審查及投票，最後由主持代理整理決議。每次都可能產生 API 費用，程式會先跳出授權視窗。若尚未設定至少兩個席位，請引導使用者先在 AI 討論室設定。討論代理只負責提出及審查方案；只有主代理後續實際呼叫專案工具，才可開始修改專案。",
     "跨檔案理解：當你需要尋找某個函式、類別、變數、設定值或找出多處引用時，先使用 project_search，取得檔案路徑與行號後再用 file_read 閱讀必要上下文；不要只憑檔名猜測。",
     "媒體工具成功會在取得 Windows 原生授權後直接建立新檔，不進入文字差異審查；它會拒絕覆寫任何已存在的檔案。只有工具回報成功後才能宣稱素材已完成，並告知使用者到「專案檔案」預覽。這套工具產生的是 Canvas 繪製式圖像與動態圖形，不是照片級擴散模型；若使用者要求寫實照片，必須說明目前限制，不可偽稱已生成。",
     "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write、file_edit 或 file_delete 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
@@ -984,6 +999,7 @@ ipcMain.handle("app:get-state", async () => ({
   version: APP_VERSION,
   settings: clone(store.settings),
   conversations: store.conversations.map(summarizeConversation).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
+  discussions: store.discussions.slice(0, 80).map(publicDiscussion),
   memories: clone(store.memories),
   tasks: clone(store.tasks.slice(0, 40)),
   pendingChangeCount: store.pendingChanges.filter(item => item.status === "pending").length,
@@ -1149,6 +1165,11 @@ ipcMain.handle("app:update-settings", async (_event, values) => {
   if (values.model !== undefined) store.settings.model = String(values.model).slice(0, 160);
   if (values.allowComputerControl !== undefined) store.settings.allowComputerControl = Boolean(values.allowComputerControl);
   if (values.rememberChats !== undefined) store.settings.rememberChats = Boolean(values.rememberChats);
+  if (values.threeDQuality !== undefined) {
+    const quality = String(values.threeDQuality);
+    if (!["draft", "standard", "high"].includes(quality)) throw new Error("3D 畫質設定不正確。");
+    store.settings.threeDQuality = quality;
+  }
   await saveStore();
   return clone(store.settings);
 });
