@@ -29,6 +29,7 @@ test("blocks traversal, unexpected file extensions and oversized video jobs", ()
   assert.throws(() => validate3DScene({ path: "../escape.mp4", objects: [{ type: "cube" }] }), /相對路徑|不允許/);
   assert.throws(() => validate3DScene({ path: "out.avi", objects: [{ type: "cube" }] }), /\.mp4/);
   assert.throws(() => validate3DScene({ path: "out.mp4", frameEnd: 900, objects: [{ type: "cube" }] }), /360/);
+  assert.throws(() => validate3DScene({ path: "out.mp4", frameStart: 120, frameEnd: 60, objects: [{ type: "cube" }] }), /不能小於/);
 });
 
 test("rejects scripts, unknown objects, invalid materials and unsafe animation", () => {
