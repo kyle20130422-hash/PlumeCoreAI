@@ -204,6 +204,8 @@ async function readWorkspacePreview(workspaceRoot, requestedPath, options = {}) 
   };
 }
 
+const { searchWorkspaceFiles } = require('./workspace-search.cjs');
+
 async function writeWorkspaceFile(workspaceRoot, requestedPath, content) {
   const text = String(content ?? "");
   const initialPath = await resolveWorkspacePath(workspaceRoot, requestedPath);
@@ -254,6 +256,7 @@ module.exports = {
   listWorkspaceTree,
   readWorkspaceFile,
   readWorkspacePreview,
+  searchWorkspaceFiles,
   writeWorkspaceFile,
   editWorkspaceFile
 };
