@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none';">
 <title>PlumeCoreAI</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
@@ -151,6 +151,11 @@
         <div><strong id="filePreviewTitle">選取文字檔以預覽</strong><small id="filePreviewMeta">支援 UTF-8 文字檔，最大 500 KB</small></div>
       </div>
       <div id="filePreviewNotice" class="file-preview-notice" hidden></div>
+      <div class="file-preview-media">
+        <img id="filePreviewImage" alt="圖片預覽" hidden>
+        <video id="filePreviewVideo" controls playsinline hidden></video>
+        <audio id="filePreviewAudio" controls hidden></audio>
+      </div>
       <pre id="filePreviewContent" class="file-preview-content">從左側選取檔案，這裡會顯示目前磁碟中的內容。</pre>
     </section>
   </div>
