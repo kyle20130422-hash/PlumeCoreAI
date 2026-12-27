@@ -581,9 +581,14 @@ async function executeTool(name, args, conversationId = "") {
       prompt: String(args?.prompt || ""),
       profileIds: store.settings.discussionParticipantProfileIds
     }, "agent");
+    const statusText = discussion.status === "completed"
+      ? "AI 討論串已完成。"
+      : discussion.status === "cancelled"
+        ? "討論串已建立，但本次討論已取消或未獲得啟動授權。"
+        : "討論串已保存，但尚未完整產生最終決議。";
     return {
-      content: "AI 討論串已建立並完成。討論標題：" + discussion.title + "\n最終決議：\n" +
-        (discussion.decision || "討論未能產生最終決議，請在 AI 討論室查看各代理紀錄。"),
+      content: statusText + "討論標題：" + discussion.title + "\n最終決議：\n" +
+        (discussion.decision || "請在 AI 討論室查看已保存的提案、審查及錯誤紀錄。"),
       images: []
     };
   }
