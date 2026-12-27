@@ -351,7 +351,11 @@ function renderFileBrowserItems(items) {
     }
     const glyph = document.createElement("span");
     glyph.className = "browser-entry-icon";
-    glyph.textContent = item.type === "directory" ? "▸" : item.type === "file" ? "▤" : item.type === "symlink" ? "↗" : "·";
+    const extension = item.name.split(".").pop().toLowerCase();
+    const imageExts = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg"];
+    const videoExts = ["webm", "mp4", "m4v", "mov", "ogv"];
+    const audioExts = ["mp3", "wav", "ogg", "m4a", "flac", "aac"];
+    glyph.textContent = item.type === "directory" ? "▸" : imageExts.includes(extension) ? "▧" : videoExts.includes(extension) ? "▶" : audioExts.includes(extension) ? "♫" : item.type === "file" ? "▤" : item.type === "symlink" ? "↗" : "·";
     const main = document.createElement("span");
     main.className = "browser-entry-main";
     const name = document.createElement("strong");
@@ -393,9 +397,11 @@ async function loadWorkspaceFolder(requestedPath) {
       : (listing.total || 0) + " 個項目";
     if (state.browserSelection && !listing.items.some(item => item.path === state.browserSelection)) {
       state.browserSelection = "";
-      $("#filePreviewTitle").textContent = "選取文字檔以預覽";
-      $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔，最大 500 KB";
+      resetFilePreviewMedia();
+      $("#filePreviewTitle").textContent = "選取檔案以預覽";
+      $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔、圖片、影片與音訊";
       $("#filePreviewContent").textContent = "從左側選取檔案，這裡會顯示目前磁碟中的內容。";
+      $("#filePreviewContent").hidden = false;
       $("#filePreviewNotice").hidden = true;
     }
   } catch (error) {
@@ -404,15 +410,43 @@ async function loadWorkspaceFolder(requestedPath) {
   }
 }
 
+function resetFilePreviewMedia() {
+  $("#filePreviewImage").hidden = true;
+  $("#filePreviewImage").removeAttribute("src");
+  $("#filePreviewVideo").pause();
+  $("#filePreviewVideo").hidden = true;
+  $("#filePreviewVideo").removeAttribute("src");
+  $("#filePreviewVideo").load();
+  $("#filePreviewAudio").pause();
+  $("#filePreviewAudio").hidden = true;
+  $("#filePreviewAudio").removeAttribute("src");
+  $("#filePreviewAudio").load();
+  $("#filePreviewContent").hidden = true;
+}
+
 async function previewWorkspaceFile(item) {
   $("#filePreviewTitle").textContent = item.path;
   $("#filePreviewMeta").textContent = "正在讀取檔案…";
-  $("#filePreviewContent").textContent = "";
   $("#filePreviewNotice").hidden = true;
+  resetFilePreviewMedia();
   try {
     const file = await window.plume.readWorkspaceFile(item.path);
     $("#filePreviewMeta").textContent = formatSize(file.bytes) + (file.truncated ? " · 內容已截斷" : "");
-    $("#filePreviewContent").textContent = file.content;
+    if (file.kind === "image") {
+      $("#filePreviewImage").src = file.dataUrl;
+      $("#filePreviewImage").hidden = false;
+    } else if (file.kind === "video") {
+      $("#filePreviewVideo").src = file.dataUrl;
+      $("#filePreviewVideo").hidden = false;
+      $("#filePreviewVideo").load();
+    } else if (file.kind === "audio") {
+      $("#filePreviewAudio").src = file.dataUrl;
+      $("#filePreviewAudio").hidden = false;
+      $("#filePreviewAudio").load();
+    } else {
+      $("#filePreviewContent").textContent = file.content || "";
+      $("#filePreviewContent").hidden = false;
+    }
     if (file.pendingMessage) {
       $("#filePreviewNotice").textContent = file.pendingMessage;
       $("#filePreviewNotice").hidden = false;
@@ -424,14 +458,17 @@ async function previewWorkspaceFile(item) {
   } catch (error) {
     $("#filePreviewMeta").textContent = "無法預覽";
     $("#filePreviewContent").textContent = error.message || "讀取檔案失敗。";
+    $("#filePreviewContent").hidden = false;
   }
 }
 
 async function openFileBrowser() {
   state.browserSelection = "";
-  $("#filePreviewTitle").textContent = "選取文字檔以預覽";
-  $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔，最大 500 KB";
+  resetFilePreviewMedia();
+  $("#filePreviewTitle").textContent = "選取檔案以預覽";
+  $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔、圖片、影片與音訊";
   $("#filePreviewContent").textContent = "從左側選取檔案，這裡會顯示目前磁碟中的內容。";
+  $("#filePreviewContent").hidden = false;
   $("#filePreviewNotice").hidden = true;
   await loadWorkspaceFolder(".");
   $("#fileBrowserDialog").showModal();
@@ -676,7 +713,9 @@ function bind() {
         computer_type_text: "正在請求輸入文字授權…",
         computer_keypress: "正在請求鍵盤操作授權…",
         memory_save: "正在請求保存長期記憶…",
-        memory_search: "正在搜尋長期記憶…"
+        memory_search: "正在搜尋長期記憶…",
+        media_create_image: "正在繪製並輸出 PNG 圖片…",
+        media_create_video: "正在錄製 WebM 影片…"
       };
       const pathHint = event.args?.path ? " · " + event.args.path : "";
       const commandHint = event.args?.program ? " · " + [event.args.program, ...(event.args.args || [])].join(" ") : "";
@@ -688,6 +727,9 @@ function bind() {
       const labels = { staged: "已加入待審查草稿", cleared: "已移除無差異草稿", applied: "已接受並套用", rejected: "已拒絕", reverted: "已還原" };
       showToast((labels[event.action] || "變更審查更新") + "：" + event.path);
       refreshReviewCount();
+    } else if (event.type === "media-created") {
+      showToast("已製作素材：" + event.path + " · " + formatSize(event.bytes));
+      if ($("#fileBrowserDialog").open) loadWorkspaceFolder(state.browserPath);
     } else if (event.type === "assistant-progress") setActivity("正在整理工具結果…");
   });
 }
