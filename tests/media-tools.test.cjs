@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateMediaSpec } = require("../desktop-app/media-tools.cjs");
+const { validateMediaSpec, parseMediaTextCommand } = require("../desktop-app/media-tools.cjs");
 
 test("validates and normalizes a PNG image instruction", () => {
   const spec = validateMediaSpec("image", {
@@ -60,4 +60,18 @@ test("does not allow a motion keyframe to continue beyond the video", () => {
     duration: 4,
     elements: [{ type: "circle", motion: { delay: 3, duration: 2, from: { x: 0 }, to: { x: 100 } } }]
   }), /不能超過影片總長度/);
+});
+
+
+test("parses the dedicated text media command block", () => {
+  const result = parseMediaTextCommand('我將建立圖片。\\n[[PLUME_MEDIA_COMMAND]]\\n{"tool":"media_create_image","args":{"path":"art.png","elements":[]}}\\n[[/PLUME_MEDIA_COMMAND]]');
+  assert.equal(result.tool, "media_create_image");
+  assert.equal(result.args.path, "art.png");
+  assert.equal(result.remainingText, "我將建立圖片。");
+});
+
+test("text media commands cannot invoke arbitrary tools or execute code", () => {
+  assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]{"tool":"project_run_command","args":{}}[[/PLUME_MEDIA_COMMAND]]'), /只允許/);
+  assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]process.exit() [[/PLUME_MEDIA_COMMAND]]'), /有效 JSON/);
+  assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]{"tool":"media_create_video","args":{}}'), /完整/);
 });
