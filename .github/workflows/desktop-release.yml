@@ -31,6 +31,8 @@ jobs:
           $files = @(
             "desktop-app/workspace.cjs",
             "tests/workspace.test.cjs",
+            "desktop-app/change-review.cjs",
+            "tests/change-review.test.cjs",
             "desktop-app/ollama-protocol.cjs",
             "tests/ollama-protocol.test.cjs",
             "desktop-app/main.cjs",
@@ -50,14 +52,14 @@ jobs:
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.2.2
-          name: PlumeCoreAI Desktop v0.2.2
+          tag: desktop-v0.3.0
+          name: PlumeCoreAI Desktop v0.3.0
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
 
-            功能：Codex 式專案代理流程、專案結構分析、工作區檔案建立與修改、Ollama 工具呼叫能力測試、專案命令／測試執行（逐次授權）、本機聊天紀錄與長期記憶。
+            功能：Codex 式專案代理流程、逐檔差異審查、接受／拒絕變更、原檔備份與安全還原、Ollama 工具呼叫能力測試、專案命令／測試執行（逐次授權）、本機聊天紀錄與長期記憶。
 
-            修正：補上 Ollama 工具結果的 tool_name 欄位；程式任務沒有真正呼叫工具時會強制重試一次並明確回報，不再把純文字答覆當成已完成修改。
+            修正：檔案工具先產生待審查草稿，不再直接修改磁碟；接受前檢查原始檔案雜湊，接受時建立備份；若檔案在審查期間或套用後又被修改，會拒絕覆寫／還原。
             Windows 路徑已正規化短檔名與標準路徑，測試失敗會直接中止發布。
 
             安全：只能操作使用者選定的專案資料夾；每次寫入檔案或執行命令都會顯示內容並要求授權。Ollama 與模型權重不包含在安裝檔。
