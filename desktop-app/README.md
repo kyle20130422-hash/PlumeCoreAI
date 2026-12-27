@@ -1,32 +1,41 @@
 # PlumeCoreAI Desktop
 
-This is the native Windows desktop client, built with Electron. It is a real desktop window with a local Ollama connection, persistent chat history, long-term memory, screenshots, and permission-gated computer/file tools.
+PlumeCoreAI Desktop is a native Windows coding agent built around a Codex-style project workflow.
 
-## Features in v0.1.0
+## Version 0.2.0
 
-- Native Windows desktop window (not a browser tab).
-- Automatically discovers local Ollama models.
-- Persistent chat history and explicit long-term memory stored under Electron userData.
-- Screen capture attached to the conversation or requested by the model with confirmation.
-- Permission prompts before app launching, mouse clicks, keyboard input, file reads/writes, and AI memory saves.
-- Workspace-scoped file operations. The model cannot read or write outside the selected workspace.
-- No arbitrary PowerShell/CMD tool is exposed to the model.
+- Select a project folder directly from the main window.
+- Inspect the project tree while skipping common generated/dependency folders.
+- Read UTF-8 source and configuration files inside the selected workspace.
+- Create files, replace complete file contents, and make exact search/replace edits.
+- Run development, build and test commands from the selected workspace after explicit approval.
+- Every write and command displays its target path or exact command in a native Windows approval dialog.
+- Workspace path checks block traversal and symlink escapes.
+- Persistent chat history, long-term memory, local Ollama model selection and optional desktop screenshot/computer tools remain available.
 
 ## Development
 
 Requires Node.js 22.12 or later and an installed Ollama server.
 
-- \`npm install\`
-- \`npm run desktop:dev\`
+- `npm install`
+- `npm run desktop:dev`
+- `npm test`
+- `npm run check`
 
 ## Build
 
-- \`npm run desktop:dist\`
+- `npm run desktop:dist`
 
-The Windows NSIS installer is created under \`release/\`. Ollama and its model weights are not bundled.
+The Windows NSIS installer is created under `release/`. Ollama and its model weights are not bundled.
+
+## Project workspace
+
+Select the project root from the folder button in the main window or in Settings. The agent can only read and write files inside that folder. Relative paths are resolved from the selected root. An absolute path is accepted only when it remains inside the selected root.
+
+File reads are limited to text files with bounded size. Every file creation or modification requires a separate native approval. Every command also requires approval and runs with the selected project folder as its working directory. Shell pipelines, command chaining and arbitrary PowerShell/CMD scripts are not exposed.
 
 ## Data
 
-- Chat and memory database: Electron's userData folder, file \`data/plumecoreai-data.json\`.
-- The default project workspace is \`Documents/PlumeCoreAI\`.
-- Changing the workspace in settings changes the only directory the file tools can access.
+- Chat and memory database: Electron's userData folder, file `data/plumecoreai-data.json`.
+- The default workspace is `Documents/PlumeCoreAI`.
+- Changing the workspace changes the only root available to project file tools.
