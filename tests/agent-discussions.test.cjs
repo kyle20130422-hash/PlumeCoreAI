@@ -4,6 +4,8 @@ const {
   validateParticipantProfiles,
   createDiscussionRecord,
   appendDiscussionMessage,
+  parseDiscussionVote,
+  buildVoteSummary,
   buildProposalPrompt,
   buildReviewPrompt,
   buildDecisionPrompt
@@ -75,4 +77,38 @@ test("stores message provenance and enforces the message limit", () => {
   assert.equal(message.provider, "openai");
   assert.equal(discussion.messages.length, 1);
   assert.throws(() => appendDiscussionMessage({ messages: Array(220).fill({}) }, { content: "超量" }), /安全上限/);
+});
+
+test("parses explicit seat votes and tallies them by independent seat ID", () => {
+  const discussion = createDiscussionRecord({
+    title: "票選方案",
+    prompt: "請票選方案。",
+    profileIds: ["gpt", "gem", "router"]
+  }, profiles);
+  const [a, b, c] = discussion.participants;
+  const voteA = parseDiscussionVote("理由：成本較低。\n最終投票：AI 2", discussion.participants);
+  const voteB = parseDiscussionVote("最終投票：整合方案", discussion.participants);
+  const voteC = parseDiscussionVote("最終投票：暫不支持", discussion.participants);
+  const invalid = parseDiscussionVote("我支持第二個方案。", discussion.participants);
+  assert.equal(voteA.parsed, true);
+  assert.equal(voteA.targetId, b.seatId);
+  assert.equal(voteB.targetId, "integration");
+  assert.equal(voteC.targetId, "abstain");
+  assert.equal(invalid.parsed, false);
+
+  appendDiscussionMessage(discussion, {
+    seatId: a.seatId, seatName: a.seatName, round: "review", kind: "review",
+    content: "理由\n最終投票：AI 2", voteParsed: voteA.parsed,
+    voteTargetId: voteA.targetId, voteTargetLabel: voteA.label
+  });
+  appendDiscussionMessage(discussion, {
+    seatId: b.seatId, seatName: b.seatName, round: "review", kind: "review",
+    content: "最終投票：整合方案", voteParsed: voteB.parsed,
+    voteTargetId: voteB.targetId, voteTargetLabel: voteB.label
+  });
+  const summary = buildVoteSummary(discussion.messages, discussion.participants);
+  assert.equal(summary.submitted, 2);
+  assert.equal(summary.parsed, 2);
+  assert.equal(summary.counts[0].targetId, b.seatId);
+  assert.equal(summary.counts.find(item => item.targetId === "integration").count, 1);
 });
