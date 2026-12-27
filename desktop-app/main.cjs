@@ -847,7 +847,7 @@ function addProjectNotebookEntry(input) {
   const key = currentProjectNotebookKey();
   const notebook = store.projectNotebooks[key] || { projectPath: store.settings.workspacePath, entries: [] };
   const normalized = content.toLowerCase().replace(/\s+/g, " ");
-  const duplicate = notebook.entries.find(item => String(item.content || "").toLowerCase().replace(/\\s+/g, " ") === normalized);
+  const duplicate = notebook.entries.find(item => String(item.content || "").toLowerCase().replace(/\s+/g, " ") === normalized);
   if (duplicate) return { added: false, duplicate: true, entry: duplicate };
   const entry = { id: makeId(), content, source: String(input?.source || "使用者").slice(0, 80), discussionId: String(input?.discussionId || "").slice(0, 80), createdAt: new Date().toISOString() };
   notebook.entries.unshift(entry);
