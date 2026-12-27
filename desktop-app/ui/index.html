@@ -15,6 +15,7 @@
     <div class="nav-label">工作區</div>
     <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
     <button class="nav-item" id="navTasks"><span class="nav-glyph">▥</span> 任務中心 <span id="taskCount" class="count">0</span></button>
+    <button class="nav-item" id="navDiscussions"><span class="nav-glyph">◎</span> AI 討論室 <span id="discussionCount" class="count">0</span></button>
     <button class="nav-item" id="nav3DStudio"><span class="nav-glyph">◇</span> 3D 影片工坊</button>
     <button class="nav-item" id="navFiles"><span class="nav-glyph">▣</span> 專案檔案</button>
     <button class="nav-item" id="navReview"><span class="nav-glyph">▤</span> 變更審查 <span id="reviewCount" class="count">0</span></button>
@@ -188,6 +189,60 @@
         <button id="openTaskConversation" class="secondary-button" type="button">開啟相關對話</button>
       </div>
     </section>
+  </div>
+</dialog>
+
+
+<dialog id="discussionDialog" class="dialog discussion-dialog">
+  <div class="dialog-head"><div><div class="eyebrow">MULTI-AGENT WORKROOM</div><h2>AI 討論室</h2></div><div class="browser-head-actions">
+    <button id="manageAIProviders" class="secondary-button" type="button">管理 AI 連線</button>
+    <button id="newDiscussion" class="primary-button" type="button">＋ 建立討論串</button>
+    <button id="closeDiscussions" class="close-button" type="button">×</button>
+  </div></div>
+  <div class="discussion-layout">
+    <aside class="discussion-list-pane"><div class="browser-pane-title">討論串紀錄</div><div id="discussionList" class="discussion-list"></div></aside>
+    <section class="discussion-detail-pane">
+      <div id="discussionEmpty" class="discussion-empty">選取既有討論串，或建立新的討論。每個 AI 會先獨立提出方案，再閱讀其他代理意見、交叉審查及投票，最後產生決議。</div>
+      <div id="discussionDetail" hidden>
+        <div class="discussion-detail-heading"><div><small id="discussionStatus" class="discussion-status">準備中</small><h3 id="discussionTitle"></h3><p id="discussionMeta"></p></div>
+          <div class="discussion-progress"><div class="task-progress-track"><div id="discussionProgress" class="task-progress-fill"></div></div><small id="discussionPhase"></small></div>
+        </div>
+        <div id="discussionParticipants" class="discussion-participants"></div>
+        <div id="discussionMessages" class="discussion-messages"></div>
+        <section id="discussionDecision" class="discussion-decision" hidden><h4>最終決議</h4><div id="discussionDecisionText"></div></section>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="createDiscussionDialog" class="dialog create-discussion-dialog">
+  <div class="dialog-head"><div><div class="eyebrow">NEW DISCUSSION THREAD</div><h2>建立 AI 討論串</h2></div><button id="closeCreateDiscussion" class="close-button" type="button">×</button></div>
+  <div class="dialog-body">
+    <label class="discussion-form-label">討論標題<input id="discussionTitleInput" maxlength="120" placeholder="例如：規劃 3D 影片製作流程"></label>
+    <label class="discussion-form-label">主題與需求<textarea id="discussionPromptInput" rows="5" maxlength="12000" placeholder="描述背景、目標、限制及希望 AI 比較的事項。"></textarea></label>
+    <div class="discussion-section-heading"><div><strong>參與席位</strong><small>至少 2 個、最多 10 個；可重複選擇同一連線或模型。</small></div><button id="addDiscussionSeat" class="secondary-button" type="button">＋ 新增席位</button></div>
+    <div id="discussionSeatList" class="discussion-seat-list"></div>
+    <div class="discussion-footer-actions"><label class="check-line"><input id="saveDefaultDiscussionSeats" type="checkbox"> 將這組席位保存為預設</label><span id="discussionFormStatus" class="setting-status"></span></div>
+    <div class="setting-hint">每個席位會進行一次提案與一次交叉審查，最後再由主持代理整理決議。10 個席位最多約 21 次模型呼叫，可能產生 API 費用；開始前會再要求一次確認。</div>
+  </div>
+  <div class="dialog-footer"><button id="cancelCreateDiscussion" class="secondary-button" type="button">取消</button><button id="startDiscussion" class="primary-button" type="button">開始討論</button></div>
+</dialog>
+
+<dialog id="aiProviderDialog" class="dialog ai-provider-dialog">
+  <div class="dialog-head"><div><div class="eyebrow">AI PROVIDER VAULT</div><h2>管理 AI 連線</h2></div><button id="closeAIProviders" class="close-button" type="button">×</button></div>
+  <div class="provider-dialog-layout">
+    <section class="provider-list-pane"><div class="browser-pane-title">已保存的連線</div><div id="aiProviderList" class="ai-provider-list"></div><button id="newAIProvider" class="secondary-button provider-new-button" type="button">＋ 新增 AI 連線</button></section>
+    <section class="provider-form-pane"><div class="browser-pane-title">連線設定</div><div class="provider-form">
+      <input id="aiProviderId" type="hidden">
+      <label class="discussion-form-label">AI 供應商<select id="aiProviderType"></select></label>
+      <label class="discussion-form-label">連線名稱<input id="aiProviderLabel" maxlength="60" placeholder="例如：OpenAI 主模型"></label>
+      <label class="discussion-form-label">API Base URL<input id="aiProviderBaseUrl" spellcheck="false" placeholder="https://api.example.com/v1"></label>
+      <label class="discussion-form-label">API Key<input id="aiProviderKey" type="password" autocomplete="new-password" placeholder="輸入 API Key；編輯時留空代表沿用舊 Key"></label>
+      <div class="provider-model-row"><label class="discussion-form-label">模型名稱<input id="aiProviderModel" list="aiProviderModelOptions" placeholder="選擇或輸入模型 ID"></label><datalist id="aiProviderModelOptions"></datalist><button id="discoverAIProviderModels" class="secondary-button" type="button">讀取模型</button></div>
+      <div id="aiProviderFormStatus" class="setting-status"></div>
+      <div class="provider-form-actions"><button id="deleteAIProvider" class="danger-button" type="button" disabled>刪除連線</button><button id="saveAIProvider" class="primary-button" type="button">保存連線</button></div>
+      <p class="setting-hint">API Key 只保存在這台電腦的本機加密保險庫，不會傳送到討論紀錄，也不會顯示在已保存連線清單中。使用 Ollama（本機）不需要 API Key。自訂服務必須使用 HTTPS（本機服務除外）。</p>
+    </div></section>
   </div>
 </dialog>
 
