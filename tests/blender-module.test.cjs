@@ -21,3 +21,11 @@ test("rejects unsafe archive paths before extraction", () => {
   assert.throws(() => validateArchiveEntries("../outside.exe"), /不安全的路徑/);
   assert.throws(() => validateArchiveEntries("C:/outside.exe"), /不安全的路徑/);
 });
+
+
+test("pins the Blender installer to the official stable Windows x64 package", () => {
+  const { BLENDER_ARCHIVE_URL, BLENDER_HASH_URL } = require("../desktop-app/blender-module.cjs");
+  assert.match(BLENDER_ARCHIVE_URL, /^https:\\/\\/cdn\\.builder\\.blender\\.org\\/download\\/daily\\//);
+  assert.match(BLENDER_ARCHIVE_URL, /blender-4\\.5\\.18-stable/);
+  assert.equal(BLENDER_HASH_URL, BLENDER_ARCHIVE_URL + ".sha256");
+});
