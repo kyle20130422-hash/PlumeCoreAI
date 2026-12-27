@@ -61,6 +61,17 @@ async function downloadToFile(url, destination, onProgress) {
   const response = await fetch(url, { signal: AbortSignal.timeout(20 * 60 * 1000) });
   if (!response.ok || !response.body) throw new Error("從 Blender 官方下載伺服器取得檔案失敗（HTTP " + response.status + "）。");
   const total = Number(response.headers.get("content-length")) || 0;
+  if (total && total > MAX_ARCHIVE_BYTES) throw new Error("Blender 安裝檔超過 1.5 GB 安全上限。");
+  if (total && typeof fs.statfs === "function") {
+    const disk = await fs.statfs(path.dirname(destination));
+    const available = Number(disk.bavail) * Number(disk.bsize);
+    const required = Math.ceil(total * 2.35);
+    if (available < required) {
+      throw new Error("安裝磁碟空間不足。下載及解壓約需要 " +
+        (required / 1024 / 1024 / 1024).toFixed(1) + " GB，目前可用 " +
+        (available / 1024 / 1024 / 1024).toFixed(1) + " GB。請選擇其他磁碟或先清出空間。");
+    }
+  }
   let received = 0;
   const meter = new (require("node:stream").Transform)({
     transform(chunk, _encoding, callback) {
