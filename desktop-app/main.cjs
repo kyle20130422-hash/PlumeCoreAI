@@ -1017,7 +1017,7 @@ async function runDiscussionThread(discussion, modules, signal) {
   } catch (error) {
     discussion.status = signal?.aborted ? "cancelled" : "partial";
     discussion.phase = signal?.aborted ? "使用者已停止討論；提案與審查已保存" : "已完成提案與審查，但主持決議失敗";
-    discussion.decision = "主持代理整理最終決議時失敗：" + String(error.message || error) + "。請查看上方提案與審查紀錄。";
+    discussion.decision = signal?.aborted ? "" : "主持代理整理最終決議時失敗：" + String(error.message || error) + "。請查看上方提案與審查紀錄。";
   }
   await saveDiscussion(discussion, discussion.phase, 100);
   return publicDiscussion(discussion);
