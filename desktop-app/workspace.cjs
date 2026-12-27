@@ -167,6 +167,43 @@ async function readWorkspaceFile(workspaceRoot, requestedPath, options = {}) {
   };
 }
 
+async function readWorkspacePreview(workspaceRoot, requestedPath, options = {}) {
+  const fullPath = await resolveWorkspacePath(workspaceRoot, requestedPath);
+  const info = await fs.stat(fullPath);
+  if (!info.isFile()) throw new Error("指定路徑不是檔案。");
+  const extension = path.extname(fullPath).toLowerCase();
+  const imageTypes = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+    ".avif": "image/avif", ".svg": "image/svg+xml"
+  };
+  const videoTypes = {
+    ".webm": "video/webm", ".mp4": "video/mp4", ".m4v": "video/mp4",
+    ".mov": "video/quicktime", ".ogv": "video/ogg"
+  };
+  const audioTypes = {
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4", ".flac": "audio/flac", ".aac": "audio/aac"
+  };
+  const mime = imageTypes[extension] || videoTypes[extension] || audioTypes[extension];
+  if (!mime) return readWorkspaceFile(workspaceRoot, requestedPath, options);
+  const kind = imageTypes[extension] ? "image" : videoTypes[extension] ? "video" : "audio";
+  const defaults = { image: 20 * 1024 * 1024, video: 40 * 1024 * 1024, audio: 20 * 1024 * 1024 };
+  const maxBytes = Math.max(1024, Number(options.maxMediaBytes) || defaults[kind]);
+  if (info.size > maxBytes) {
+    throw new Error("素材大小超過預覽上限 " + Math.round(maxBytes / 1024 / 1024) + " MB；檔案仍保留在專案中。");
+  }
+  const buffer = await fs.readFile(fullPath);
+  return {
+    path: relativePathForDisplay(workspaceRoot, fullPath),
+    kind,
+    mime,
+    dataUrl: "data:" + mime + ";base64," + buffer.toString("base64"),
+    bytes: info.size,
+    truncated: false
+  };
+}
+
 async function writeWorkspaceFile(workspaceRoot, requestedPath, content) {
   const text = String(content ?? "");
   const initialPath = await resolveWorkspacePath(workspaceRoot, requestedPath);
@@ -216,6 +253,7 @@ module.exports = {
   listWorkspaceDirectory,
   listWorkspaceTree,
   readWorkspaceFile,
+  readWorkspacePreview,
   writeWorkspaceFile,
   editWorkspaceFile
 };
