@@ -1,0 +1,61 @@
+name: Build PlumeCoreAI Local Agent Installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "local-agent/**"
+      - ".github/workflows/local-agent-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download portable Node.js runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/agent | Out-Null
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/latest-v24.x/win-x64/node.exe" -OutFile "dist/agent/node.exe"
+
+      - name: Stage local agent files
+        shell: pwsh
+        run: |
+          Copy-Item local-agent/agent.mjs dist/agent/agent.mjs
+          Copy-Item local-agent/dashboard.html dist/agent/dashboard.html
+          if ((Get-Item dist/agent/node.exe).Length -lt 10000000) { throw "Bundled Node.js runtime appears incomplete." }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          & $iscc "local-agent/installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
+
+      - name: Publish preview installer
+        uses: ncipollo/release-action@v1
+        with:
+          tag: local-agent-v0.1.0
+          name: PlumeCoreAI Local Agent v0.1.0
+          body: |
+            PlumeCoreAI Windows 本機執行端測試版。
+
+            內含 Node.js 執行環境，可自動偵測本機 Ollama、列出模型，並提供 PlumeCoreAI 網站呼叫本機模型的橋接 API。
+
+            本版本不執行系統指令、不操作檔案、不包含 Ollama 或模型權重。
+          artifacts: dist/PlumeCoreAI-Local-Agent-Setup.exe
+          allowUpdates: true
+          replacesArtifacts: true
+          makeLatest: false
+          prerelease: true
