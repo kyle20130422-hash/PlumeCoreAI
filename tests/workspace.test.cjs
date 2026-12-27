@@ -9,6 +9,7 @@ const {
   listWorkspaceDirectory,
   readWorkspaceFile,
   readWorkspacePreview,
+  searchWorkspaceFiles,
   writeWorkspaceFile,
   editWorkspaceFile,
   relativePathForDisplay
@@ -128,4 +129,27 @@ test("keeps bounded UTF-8 text preview and rejects oversized media", async t => 
     readWorkspacePreview(root, "large.png", { maxMediaBytes: 1024 }),
     /預覽上限/
   );
+});
+
+
+test("searches across source files with line numbers and skips binary/dependency files", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "src/alpha.js", "const greeting = 'hello';\\nconsole.log(greeting);");
+  await writeWorkspaceFile(root, "src/beta.js", "const other = 'hello world';");
+  await writeWorkspaceFile(root, "node_modules/pkg/index.js", "hello ignored");
+  await fs.writeFile(path.join(root, "src", "image.bin"), Buffer.from([0, 1, 2]));
+  const result = await searchWorkspaceFiles(root, "hello");
+  assert.equal(result.matches.length, 2);
+  assert.equal(result.matches[0].path, "src/alpha.js");
+  assert.equal(result.matches[0].line, 1);
+  assert.equal(result.skippedBinary, 1);
+});
+
+test("bounds project search results and rejects empty queries", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "a.txt", "needle\\nneedle\\nneedle");
+  await assert.rejects(searchWorkspaceFiles(root, ""), /不可空白/);
+  const result = await searchWorkspaceFiles(root, "needle", { maxMatches: 2 });
+  assert.equal(result.matches.length, 2);
+  assert.equal(result.truncated, true);
 });
