@@ -42,6 +42,7 @@ let lastCaptureSize = null;
 let currentTaskId = "";
 let threeDEngineInstalling = false;
 let activeDiscussionId = "";
+let activeDiscussionController = null;
 let providerModulesPromise = null;
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -851,7 +852,7 @@ async function saveDiscussion(discussion, phase, progress) {
   publishDiscussion(discussion);
 }
 
-async function callDiscussionParticipant(participant, profile, prompt) {
+async function callDiscussionParticipant(participant, profile, prompt, signal) {
   const modules = await getProviderModules();
   const messages = [
     {
@@ -866,7 +867,7 @@ async function callDiscussionParticipant(participant, profile, prompt) {
     { role: "user", content: prompt }
   ];
   let answer = "";
-  for await (const chunk of modules.providers.streamChat(profile, messages, participant.model)) {
+  for await (const chunk of modules.providers.streamChat(profile, messages, participant.model, signal)) {
     answer += String(chunk || "");
     if (answer.length > 30000) break;
   }
@@ -875,7 +876,7 @@ async function callDiscussionParticipant(participant, profile, prompt) {
   return result.slice(0, 30000);
 }
 
-async function runDiscussionThread(discussion, modules) {
+async function runDiscussionThread(discussion, modules, signal) {
   const profileBySeat = new Map();
   for (const participant of discussion.participants) {
     const fullProfile = await modules.providerStore.getProfile(participant.profileId);
@@ -889,12 +890,14 @@ async function runDiscussionThread(discussion, modules) {
 
   await saveDiscussion(discussion, "第一輪：各 AI 獨立提出方案", 3);
   for (const participant of discussion.participants) {
+    if (signal?.aborted) break;
     await saveDiscussion(discussion, participant.seatName + " 正在獨立提出方案", 5 + Math.round(completedCalls / totalCalls * 75));
     try {
       const content = await callDiscussionParticipant(
         participant,
         profileBySeat.get(participant.seatId),
-        buildProposalPrompt(discussion, participant, store.settings.workspacePath)
+        buildProposalPrompt(discussion, participant, store.settings.workspacePath),
+        signal
       );
       const message = appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
@@ -907,7 +910,7 @@ async function runDiscussionThread(discussion, modules) {
       });
       proposals.push(message);
     } catch (error) {
-      appendDiscussionMessage(discussion, {
+      if (!signal?.aborted) appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
         seatName: participant.seatName,
         provider: participant.provider,
@@ -921,6 +924,14 @@ async function runDiscussionThread(discussion, modules) {
     await saveDiscussion(discussion, "獨立提案：" + completedCalls + " / " + totalCalls, 5 + Math.round(completedCalls / totalCalls * 75));
   }
 
+  if (signal?.aborted) {
+    discussion.status = "cancelled";
+    discussion.phase = "使用者已停止討論；已完成的提案已保存";
+    discussion.decision = "";
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
+  }
+
   if (proposals.length < 2) {
     discussion.status = "failed";
     discussion.phase = "成功提出方案的 AI 少於兩個，討論未完成";
@@ -931,13 +942,15 @@ async function runDiscussionThread(discussion, modules) {
 
   await saveDiscussion(discussion, "第二輪：交叉審查與投票", 40);
   for (const participant of discussion.participants) {
+    if (signal?.aborted) break;
     if (!proposals.some(item => item.seatId === participant.seatId)) continue;
     await saveDiscussion(discussion, participant.seatName + " 正在審查其他方案並投票", 42 + Math.round(completedCalls / totalCalls * 50));
     try {
       const content = await callDiscussionParticipant(
         participant,
         profileBySeat.get(participant.seatId),
-        buildReviewPrompt(discussion, participant, proposals)
+        buildReviewPrompt(discussion, participant, proposals),
+        signal
       );
       const message = appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
@@ -950,7 +963,7 @@ async function runDiscussionThread(discussion, modules) {
       });
       reviews.push(message);
     } catch (error) {
-      appendDiscussionMessage(discussion, {
+      if (!signal?.aborted) appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
         seatName: participant.seatName,
         provider: participant.provider,
@@ -962,6 +975,14 @@ async function runDiscussionThread(discussion, modules) {
     }
     completedCalls++;
     await saveDiscussion(discussion, "交叉審查與投票：" + completedCalls + " / " + totalCalls, 42 + Math.round(completedCalls / totalCalls * 50));
+  }
+
+  if (signal?.aborted) {
+    discussion.status = "cancelled";
+    discussion.phase = "使用者已停止討論；已完成的提案與審查已保存";
+    discussion.decision = "";
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
   }
 
   const moderator = discussion.participants.find(item => proposals.some(proposal => proposal.seatId === item.seatId));
@@ -978,7 +999,8 @@ async function runDiscussionThread(discussion, modules) {
     const decision = await callDiscussionParticipant(
       moderator,
       profileBySeat.get(moderator.seatId),
-      buildDecisionPrompt(discussion, proposals, reviews)
+      buildDecisionPrompt(discussion, proposals, reviews),
+      signal
     );
     discussion.decision = decision;
     appendDiscussionMessage(discussion, {
@@ -993,8 +1015,8 @@ async function runDiscussionThread(discussion, modules) {
     discussion.status = "completed";
     discussion.phase = "討論完成：已產生最終決議";
   } catch (error) {
-    discussion.status = "partial";
-    discussion.phase = "已完成提案與審查，但主持決議失敗";
+    discussion.status = signal?.aborted ? "cancelled" : "partial";
+    discussion.phase = signal?.aborted ? "使用者已停止討論；提案與審查已保存" : "已完成提案與審查，但主持決議失敗";
     discussion.decision = "主持代理整理最終決議時失敗：" + String(error.message || error) + "。請查看上方提案與審查紀錄。";
   }
   await saveDiscussion(discussion, discussion.phase, 100);
@@ -1034,10 +1056,11 @@ async function startDiscussionThread(input, source = "user") {
   }
 
   activeDiscussionId = discussion.id;
+  activeDiscussionController = new AbortController();
   discussion.status = "running";
   await saveDiscussion(discussion, "多 AI 討論已啟動", 2);
   try {
-    return await runDiscussionThread(discussion, modules);
+    return await runDiscussionThread(discussion, modules, activeDiscussionController.signal);
   } catch (error) {
     discussion.status = "failed";
     discussion.phase = "討論執行失敗";
@@ -1046,6 +1069,7 @@ async function startDiscussionThread(input, source = "user") {
     return publicDiscussion(discussion);
   } finally {
     activeDiscussionId = "";
+    activeDiscussionController = null;
   }
 }
 
@@ -1293,6 +1317,11 @@ ipcMain.handle("app:set-default-discussion-seats", async (_event, ids) => {
   return values;
 });
 ipcMain.handle("app:start-discussion", async (_event, input) => startDiscussionThread(input || {}, "user"));
+ipcMain.handle("app:cancel-discussion", async () => {
+  if (!activeDiscussionController || activeDiscussionController.signal.aborted) return { cancelled: false };
+  activeDiscussionController.abort(new Error("使用者停止多 AI 討論。"));
+  return { cancelled: true };
+});
 
 ipcMain.handle("app:get-review-changes", async () => ({
   pending: clone(store.pendingChanges.filter(item => item.status === "pending")),
