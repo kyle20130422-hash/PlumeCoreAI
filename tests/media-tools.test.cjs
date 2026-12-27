@@ -64,7 +64,7 @@ test("does not allow a motion keyframe to continue beyond the video", () => {
 
 
 test("parses the dedicated text media command block", () => {
-  const result = parseMediaTextCommand('我將建立圖片。\\n[[PLUME_MEDIA_COMMAND]]\\n{"tool":"media_create_image","args":{"path":"art.png","elements":[]}}\\n[[/PLUME_MEDIA_COMMAND]]');
+  const result = parseMediaTextCommand('我將建立圖片。\n[[PLUME_MEDIA_COMMAND]]\n{"tool":"media_create_image","args":{"path":"art.png","elements":[]}}\n[[/PLUME_MEDIA_COMMAND]]');
   assert.equal(result.tool, "media_create_image");
   assert.equal(result.args.path, "art.png");
   assert.equal(result.remainingText, "我將建立圖片。");
