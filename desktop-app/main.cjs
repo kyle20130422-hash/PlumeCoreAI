@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
 let mainWindow;
 let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [] };
 let storeFile = "";
+let lastCaptureSize = null;
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function makeId() { return crypto.randomUUID(); }
@@ -98,7 +99,7 @@ function recentMemoryContext(prompt) {
     const score = tokens.reduce((sum, token) => sum + (text.includes(token) ? 1 : 0), 0);
     return { memory, score };
   }).sort((a, b) => b.score - a.score || String(b.memory.updatedAt).localeCompare(String(a.memory.updatedAt)));
-  return scored.filter(x => x.score > 0).slice(0, 12).map(x => "- " + x.memory.content);
+  return scored.slice(0, 12).map(x => "- " + x.memory.content);
 }
 
 function workspacePath(relativePath) {
@@ -148,7 +149,9 @@ async function captureScreenInternal() {
   const selected = sources.find(source => String(source.display_id) === String(display.id)) || sources[0];
   if (!selected || selected.thumbnail.isEmpty()) throw new Error("無法取得桌面截圖。");
   const jpeg = selected.thumbnail.toJPEG(72);
-  return { base64: jpeg.toString("base64"), dataUrl: "data:image/jpeg;base64," + jpeg.toString("base64"), width: selected.thumbnail.getSize().width, height: selected.thumbnail.getSize().height };
+  const imageSize = selected.thumbnail.getSize();
+  lastCaptureSize = { width: imageSize.width, height: imageSize.height, displayWidth: display.size.width, displayHeight: display.size.height };
+  return { base64: jpeg.toString("base64"), dataUrl: "data:image/jpeg;base64," + jpeg.toString("base64"), width: imageSize.width, height: imageSize.height };
 }
 
 const TOOL_DEFINITIONS = [
@@ -156,7 +159,7 @@ const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "computer_open_app", description: "開啟 Windows 允許清單中的應用程式。", parameters: { type: "object", properties: { app: { type: "string", enum: ["notepad", "calculator", "file_explorer", "paint", "task_manager"] } }, required: ["app"] } } },
   { type: "function", function: { name: "computer_click", description: "在螢幕指定座標按一下滑鼠。座標以截圖左上角為原點。", parameters: { type: "object", properties: { x: { type: "integer", minimum: 0, maximum: 20000 }, y: { type: "integer", minimum: 0, maximum: 20000 }, button: { type: "string", enum: ["left", "right"] } }, required: ["x", "y"] } } },
   { type: "function", function: { name: "computer_type_text", description: "將文字輸入目前取得焦點的應用程式。", parameters: { type: "object", properties: { text: { type: "string", maxLength: 2000 } }, required: ["text"] } } },
-  { type: "function", function: { name: "computer_keypress", description: "送出一個受限制的鍵盤快捷鍵。", parameters: { type: "object", properties: { key: { type: "string", enum: ["ENTER", "TAB", "ESC", "BACKSPACE", "DELETE", "CTRL+A", "CTRL+C", "CTRL+V", "CTRL+S", "ALT+TAB", "WIN+R"] } }, required: ["key"] } } },
+  { type: "function", function: { name: "computer_keypress", description: "送出一個受限制的鍵盤快捷鍵。", parameters: { type: "object", properties: { key: { type: "string", enum: ["ENTER", "TAB", "ESC", "BACKSPACE", "DELETE", "CTRL+A", "CTRL+C", "CTRL+V", "CTRL+S", "ALT+TAB"] } }, required: ["key"] } } },
   { type: "function", function: { name: "file_list", description: "列出目前工作區中的檔案與資料夾，只能使用相對路徑。", parameters: { type: "object", properties: { path: { type: "string" } }, required: [] } } },
   { type: "function", function: { name: "file_read", description: "讀取目前工作區內的文字檔案，只能使用相對路徑。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "file_write", description: "在目前工作區建立或覆寫文字檔案，只能使用相對路徑。執行前會再次詢問使用者。", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string", maxLength: 150000 } }, required: ["path", "content"] } } },
@@ -200,9 +203,13 @@ async function executeTool(name, args) {
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 20000 || y > 20000) return { content: "滑鼠座標不正確。", images: [] };
     const allowed = await requestApproval("允許滑鼠點擊？", "PlumeCoreAI 想在座標 (" + x + ", " + y + ") 執行" + (button === "right" ? "右鍵" : "左鍵") + "點擊。");
     if (!allowed) return { content: "使用者拒絕滑鼠點擊。", images: [] };
+    if (!lastCaptureSize) return { content: "尚未取得本輪桌面截圖。請先呼叫 computer_capture_screen，再依照截圖位置點擊。", images: [] };
+    if (x >= lastCaptureSize.width || y >= lastCaptureSize.height) return { content: "點擊座標超出上一次截圖範圍。", images: [] };
+    const screenX = Math.round(x * lastCaptureSize.displayWidth / lastCaptureSize.width);
+    const screenY = Math.round(y * lastCaptureSize.displayHeight / lastCaptureSize.height);
     const flagDown = button === "right" ? "0x0008" : "0x0002";
     const flagUp = button === "right" ? "0x0010" : "0x0004";
-    const script = "$sig='[DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X,int Y);[DllImport(\"user32.dll\")] public static extern void mouse_event(uint f,uint dx,uint dy,uint data,UIntPtr extra);';Add-Type -MemberDefinition $sig -Name Native -Namespace PCA;[PCA.Native]::SetCursorPos(" + x + "," + y + ")|Out-Null;Start-Sleep -Milliseconds 90;[PCA.Native]::mouse_event(" + flagDown + ",0,0,0,[UIntPtr]::Zero);Start-Sleep -Milliseconds 70;[PCA.Native]::mouse_event(" + flagUp + ",0,0,0,[UIntPtr]::Zero)";
+    const script = "$sig='[DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X,int Y);[DllImport(\"user32.dll\")] public static extern void mouse_event(uint f,uint dx,uint dy,uint data,UIntPtr extra);';Add-Type -MemberDefinition $sig -Name Native -Namespace PCA;[PCA.Native]::SetCursorPos(" + screenX + "," + screenY + ")|Out-Null;Start-Sleep -Milliseconds 90;[PCA.Native]::mouse_event(" + flagDown + ",0,0,0,[UIntPtr]::Zero);Start-Sleep -Milliseconds 70;[PCA.Native]::mouse_event(" + flagUp + ",0,0,0,[UIntPtr]::Zero)";
     await runPowerShell(script);
     return { content: "已在 (" + x + ", " + y + ") 執行點擊。", images: [] };
   }
@@ -225,7 +232,7 @@ async function executeTool(name, args) {
   if (name === "computer_keypress") {
     const keys = {
       ENTER: "{ENTER}", TAB: "{TAB}", ESC: "{ESC}", BACKSPACE: "{BACKSPACE}", DELETE: "{DELETE}",
-      "CTRL+A": "^a", "CTRL+C": "^c", "CTRL+V": "^v", "CTRL+S": "^s", "ALT+TAB": "%{TAB}", "WIN+R": "#{r}"
+      "CTRL+A": "^a", "CTRL+C": "^c", "CTRL+V": "^v", "CTRL+S": "^s", "ALT+TAB": "%{TAB}"
     };
     const key = String(args.key || "").toUpperCase();
     if (!keys[key]) return { content: "這個快捷鍵不在允許清單中。", images: [] };
@@ -238,6 +245,8 @@ async function executeTool(name, args) {
 
   if (name === "file_list") {
     const folder = workspacePath(args.path || ".");
+    const allowed = await requestApproval("允許列出工作區檔案？", "PlumeCoreAI 想檢視資料夾：" + String(args.path || "."));
+    if (!allowed) return { content: "使用者拒絕列出檔案。", images: [] };
     const entries = await fs.readdir(folder, { withFileTypes: true });
     const rows = await Promise.all(entries.slice(0, 200).map(async entry => {
       const full = path.join(folder, entry.name);
@@ -294,7 +303,10 @@ async function executeTool(name, args) {
 }
 
 async function runAgent(conversation, userText) {
-  const selectedModel = store.settings.model || (await getModels())[0]?.name;
+  const availableModels = await getModels();
+  const selectedModel = availableModels.some(item => item.name === store.settings.model)
+    ? store.settings.model
+    : availableModels[0]?.name;
   if (!selectedModel) throw new Error("本機 Ollama 尚未安裝模型。請先使用 Ollama 下載模型，再到設定中選擇。");
   const memory = recentMemoryContext(userText);
   const systemPrompt = [
