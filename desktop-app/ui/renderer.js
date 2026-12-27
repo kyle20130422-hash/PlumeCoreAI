@@ -562,6 +562,7 @@ async function boot() {
   renderConversationList();
   if (state.conversations.length) await openConversation(state.conversations[0].id);
   else await newConversation();
+  await refreshReviewCount();
   if (!state.models.length) await refreshModels();
 }
 boot().catch(error => showToast(error.message || "PlumeCoreAI 啟動失敗。", true));
