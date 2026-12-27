@@ -907,6 +907,14 @@ function bind() {
   $("#addMemory").addEventListener("click", addMemory);
   document.querySelectorAll("[data-prompt]").forEach(button => button.addEventListener("click", () => { $("#prompt").value = button.dataset.prompt || ""; $("#prompt").focus(); }));
   window.plume.onAgentEvent(event => {
+    if (event.task) {
+      const taskIndex = state.tasks.findIndex(task => task.id === event.task.id);
+      if (taskIndex >= 0) state.tasks[taskIndex] = event.task;
+      else state.tasks.unshift(event.task);
+      state.tasks = state.tasks.slice(0, 40);
+      renderTaskCount();
+      if ($("#taskDialog").open) renderTaskBoard();
+    }
     if (event.type === "thinking") setActivity(event.text);
     else if (event.type === "tool") {
       const labels = {
