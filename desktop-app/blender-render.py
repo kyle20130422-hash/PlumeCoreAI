@@ -121,7 +121,16 @@ def main():
     scene.render.fps = spec["fps"]
     scene.frame_start = spec["frameStart"]
     scene.frame_end = spec["frameEnd"]
-    scene.world.color = rgba(spec["background"])[:3]
+    world = scene.world
+    if world is None:
+        world = bpy.data.worlds.new("PCA_World")
+        scene.world = world
+    world.use_nodes = True
+    background_node = world.node_tree.nodes.get("Background")
+    if background_node:
+        background_node.inputs["Color"].default_value = rgba(spec["background"])
+        background_node.inputs["Strength"].default_value = 0.45
+    scene.render.film_transparent = False
     scene.render.image_settings.file_format = "FFMPEG"
     scene.render.ffmpeg.format = "MPEG4"
     scene.render.ffmpeg.codec = "H264"
