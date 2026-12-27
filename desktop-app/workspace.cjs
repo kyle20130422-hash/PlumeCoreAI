@@ -78,19 +78,36 @@ async function listWorkspaceDirectory(workspaceRoot, requestedPath = ".") {
     if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
     return a.name.localeCompare(b.name, "zh-Hant");
   });
-  const rows = [];
+  const root = await fs.realpath(workspaceRoot);
+  const items = [];
   for (const entry of sorted.slice(0, 250)) {
     const entryPath = path.join(folder, entry.name);
-    let suffix = "";
-    if (entry.isFile()) {
+    const relativePath = path.relative(root, entryPath).split(path.sep).join("/");
+    let type = "other";
+    let size = null;
+    if (entry.isSymbolicLink()) {
+      type = "symlink";
+    } else if (entry.isDirectory()) {
+      type = "directory";
+    } else if (entry.isFile()) {
+      type = "file";
       const stat = await fs.stat(entryPath);
-      suffix = " (" + stat.size + " bytes)";
-    } else if (entry.isSymbolicLink()) {
-      suffix = " (符號連結，讀寫時仍會檢查目標位置)";
+      size = stat.size;
     }
-    rows.push((entry.isDirectory() ? "[資料夾] " : entry.isFile() ? "[檔案] " : "[其他] ") + entry.name + suffix);
+    items.push({ name: entry.name, type, path: relativePath, size });
   }
-  return { path: relativePathForDisplay(workspaceRoot, folder), entries: rows, truncated: entries.length > 250 };
+  const displayPath = relativePathForDisplay(workspaceRoot, folder).split(path.sep).join("/") || ".";
+  const rows = items.map(item => {
+    const prefix = item.type === "directory" ? "[資料夾] " : item.type === "file" ? "[檔案] " : item.type === "symlink" ? "[符號連結] " : "[其他] ";
+    return prefix + item.name + (item.size === null ? "" : " (" + item.size + " bytes)");
+  });
+  return {
+    path: displayPath,
+    items,
+    entries: rows,
+    truncated: entries.length > 250,
+    total: entries.length
+  };
 }
 
 async function listWorkspaceTree(workspaceRoot, options = {}) {
