@@ -40,8 +40,8 @@ jobs:
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.2.1
-          name: PlumeCoreAI Desktop v0.2.1
+          tag: desktop-v0.2.2
+          name: PlumeCoreAI Desktop v0.2.2
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
 
