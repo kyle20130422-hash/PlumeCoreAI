@@ -239,8 +239,9 @@ const TOOL_DEFINITIONS = [
       delay: { type: "number" }, duration: { type: "number" }, easing: { type: "string", enum: ["linear", "ease-in", "ease-out", "ease-in-out"] }
     } }
   }, required: ["type"] } } }, required: ["path", "width", "height", "elements"] } } },
-  { type: "function", function: { name: "media_create_video", description: "依照結構化畫面與 motion 動畫描述製作 WebM 影片。只能使用 rect、circle、line、text、polygon 元素；motion 使用 from/to 的 x/y/scale/rotation/opacity 與 duration/delay/easing。不可提供或執行程式碼。影片最長 12 秒，12–30 FPS。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, fps: { type: "integer" }, duration: { type: "number" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
-    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon"] },
+  { type: "function", function: { name: "media_create_video", description: "依照結構化畫面與 motion 動畫描述製作 WebM 影片。只能使用 rect、circle、line、text、polygon、path 元素；pathData 僅支援 M/L/H/V/C/Q/Z 向量路徑命令；motion 使用 from/to 的 x/y/scale/rotation/opacity 與 duration/delay/easing。不可提供或執行程式碼。影片最長 12 秒，12–30 FPS。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, fps: { type: "integer" }, duration: { type: "number" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
+    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon", "path"] },
+    pathData: { type: "string", maxLength: 5000 },
     x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" },
     radius: { type: "number" }, fill: { type: "string" }, stroke: { type: "string" }, lineWidth: { type: "number" },
     opacity: { type: "number" }, rotation: { type: "number" }, text: { type: "string" }, fontSize: { type: "number" },
