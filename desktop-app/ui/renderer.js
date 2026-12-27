@@ -215,6 +215,26 @@ async function testOllama() {
   }
 }
 
+async function testToolCalling() {
+  const model = $("#settingsModel").value || state.settings.model;
+  if (!model) {
+    $("#toolCallingStatus").textContent = "請先選擇一個模型。";
+    return;
+  }
+  $("#toolCallingStatus").textContent = "正在測試模型是否會呼叫工具…";
+  $("#testToolCalling").disabled = true;
+  try {
+    const result = await window.plume.testModelTools(model);
+    $("#toolCallingStatus").textContent = result.supported
+      ? "測試通過：" + result.model + " 能呼叫工具，可用於專案檔案操作。"
+      : "測試未通過：" + result.model + " 這次沒有呼叫測試工具，無法保證能建立或修改檔案。請更換支援工具呼叫的模型後再測試。";
+  } catch (error) {
+    $("#toolCallingStatus").textContent = error.message || "模型工具呼叫測試失敗。";
+  } finally {
+    $("#testToolCalling").disabled = false;
+  }
+}
+
 async function saveSettings() {
   try {
     state.settings = await window.plume.updateSettings({
@@ -296,6 +316,7 @@ function bind() {
   $("#captureScreen").addEventListener("click", captureScreen);
   $("#removeImage").addEventListener("click", () => { state.pendingImage = ""; $("#imageAttachment").hidden = true; });
   $("#testOllama").addEventListener("click", testOllama);
+  $("#testToolCalling").addEventListener("click", testToolCalling);
   $("#saveSettings").addEventListener("click", saveSettings);
   $("#chooseWorkspace").addEventListener("click", chooseWorkspace);
   $("#chooseWorkspaceTop").addEventListener("click", chooseWorkspace);
