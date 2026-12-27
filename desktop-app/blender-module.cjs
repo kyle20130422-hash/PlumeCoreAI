@@ -14,9 +14,9 @@ const BLENDER_HASH_URL = BLENDER_ARCHIVE_URL + ".sha256";
 const MAX_ARCHIVE_BYTES = 1500 * 1024 * 1024;
 
 function parseSha256(text) {
-  const match = String(text || "").match(/(?:^|\\s)([a-f0-9]{64})(?:\\s|$)/i);
-  if (!match) throw new Error("Blender 官方 SHA-256 校驗檔格式不正確。");
-  return match[1].toLowerCase();
+  const token = String(text || "").trim().split(/\s+/).find(value => /^[a-f0-9]{64}$/i.test(value));
+  if (!token) throw new Error("Blender 官方 SHA-256 校驗檔格式不正確。");
+  return token.toLowerCase();
 }
 
 function validateArchiveEntries(listing) {
