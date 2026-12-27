@@ -8,6 +8,7 @@ const {
   listWorkspaceTree,
   listWorkspaceDirectory,
   readWorkspaceFile,
+  readWorkspacePreview,
   writeWorkspaceFile,
   editWorkspaceFile,
   relativePathForDisplay
@@ -90,4 +91,41 @@ test("lists a nested folder using slash-separated workspace paths", async t => {
   const listing = await listWorkspaceDirectory(root, "src/nested");
   assert.equal(listing.path, "src/nested");
   assert.equal(listing.items[0].path, "src/nested/app.js");
+});
+
+
+test("previews PNG image files as bounded data URLs", async t => {
+  const root = await makeWorkspace(t);
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  await fs.writeFile(path.join(root, "poster.png"), bytes);
+  const preview = await readWorkspacePreview(root, "poster.png");
+  assert.equal(preview.kind, "image");
+  assert.equal(preview.mime, "image/png");
+  assert.equal(preview.dataUrl, "data:image/png;base64," + bytes.toString("base64"));
+  assert.equal(preview.bytes, bytes.length);
+});
+
+test("previews WebM and audio files without interpreting binary bytes as text", async t => {
+  const root = await makeWorkspace(t);
+  await fs.writeFile(path.join(root, "clip.webm"), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 1]));
+  await fs.writeFile(path.join(root, "voice.mp3"), Buffer.from([0xff, 0xfb, 0x90, 0x64]));
+  const video = await readWorkspacePreview(root, "clip.webm");
+  const audio = await readWorkspacePreview(root, "voice.mp3");
+  assert.equal(video.kind, "video");
+  assert.equal(video.mime, "video/webm");
+  assert.equal(audio.kind, "audio");
+  assert.equal(audio.mime, "audio/mpeg");
+});
+
+test("keeps bounded UTF-8 text preview and rejects oversized media", async t => {
+  const root = await makeWorkspace(t);
+  await fs.writeFile(path.join(root, "notes.txt"), "Hello PlumeCoreAI", "utf8");
+  const textPreview = await readWorkspacePreview(root, "notes.txt");
+  assert.equal(textPreview.content, "Hello PlumeCoreAI");
+  assert.equal(textPreview.kind, undefined);
+  await fs.writeFile(path.join(root, "large.png"), Buffer.alloc(2048, 1));
+  await assert.rejects(
+    readWorkspacePreview(root, "large.png", { maxMediaBytes: 1024 }),
+    /預覽上限/
+  );
 });
