@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, pendingImage: "", busy: false };
+const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, pendingImage: "", busy: false, review: { pending: [], history: [] } };
 let toastTimer;
 
 function showToast(message, error = false) {
@@ -298,10 +298,201 @@ async function addMemory() {
   showToast("已保存長期記憶。");
 }
 
+function buildDiffRows(beforeContent, afterContent) {
+  const before = beforeContent === null ? [] : String(beforeContent ?? "").split(/\r?\n/);
+  const after = String(afterContent ?? "").split(/\r?\n/);
+  const maxLines = 320;
+  if (before.length > maxLines || after.length > maxLines || before.length * after.length > 90000) {
+    return [
+      ...before.map(text => ({ type: "removed", text })),
+      ...after.map(text => ({ type: "added", text }))
+    ];
+  }
+  const dp = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1));
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      dp[i][j] = before[i] === after[j]
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const rows = [];
+  let i = 0, j = 0;
+  while (i < before.length || j < after.length) {
+    if (i < before.length && j < after.length && before[i] === after[j]) {
+      rows.push({ type: "context", text: before[i] }); i++; j++;
+    } else if (i < before.length && (j >= after.length || dp[i + 1][j] >= dp[i][j + 1])) {
+      rows.push({ type: "removed", text: before[i] }); i++;
+    } else {
+      rows.push({ type: "added", text: after[j] }); j++;
+    }
+  }
+  return rows;
+}
+
+function appendReviewEmpty(host, message) {
+  const empty = document.createElement("div");
+  empty.className = "review-empty";
+  empty.textContent = message;
+  host.append(empty);
+}
+
+function renderReviewDiff(beforeContent, afterContent) {
+  const box = document.createElement("div");
+  box.className = "review-diff";
+  const rows = buildDiffRows(beforeContent, afterContent);
+  const visible = rows.slice(0, 420);
+  visible.forEach(row => {
+    const line = document.createElement("div");
+    line.className = "diff-line " + row.type;
+    const marker = document.createElement("span");
+    marker.className = "diff-marker";
+    marker.textContent = row.type === "added" ? "+" : row.type === "removed" ? "−" : " ";
+    const content = document.createElement("code");
+    content.textContent = row.text || " ";
+    line.append(marker, content);
+    box.append(line);
+  });
+  if (rows.length > visible.length) {
+    const note = document.createElement("div");
+    note.className = "diff-truncated";
+    note.textContent = "差異行數過多，畫面只顯示前 420 行。";
+    box.append(note);
+  }
+  return box;
+}
+
+async function refreshReviewCount() {
+  try {
+    const data = await window.plume.getReviewChanges();
+    state.review = data;
+    $("#reviewCount").textContent = String(data.pending.length);
+    return data;
+  } catch (error) {
+    showToast(error.message || "無法讀取待審查變更。", true);
+    return state.review;
+  }
+}
+
+async function renderReview() {
+  const data = await refreshReviewCount();
+  const pendingHost = $("#pendingReviewList");
+  const historyHost = $("#changeHistoryList");
+  pendingHost.replaceChildren();
+  historyHost.replaceChildren();
+  $("#pendingReviewCount").textContent = String(data.pending.length);
+
+  if (!data.pending.length) appendReviewEmpty(pendingHost, "目前沒有待審查的檔案變更。");
+  data.pending.forEach(change => {
+    const card = document.createElement("article");
+    card.className = "review-card";
+    const header = document.createElement("div");
+    header.className = "review-card-header";
+    const pathBlock = document.createElement("div");
+    pathBlock.className = "review-path-block";
+    const path = document.createElement("strong");
+    path.textContent = change.path;
+    const root = document.createElement("small");
+    root.textContent = change.workspaceRoot;
+    pathBlock.append(path, root);
+    const badge = document.createElement("span");
+    badge.className = "review-status " + (change.action === "created" ? "created" : "updated");
+    badge.textContent = change.action === "created" ? "新增檔案" : "修改檔案";
+    header.append(pathBlock, badge);
+
+    const meta = document.createElement("div");
+    meta.className = "review-meta";
+    const beforeSize = change.beforeContent === null ? "不存在" : formatSize(new TextEncoder().encode(change.beforeContent).length);
+    const afterSize = formatSize(new TextEncoder().encode(change.afterContent).length);
+    meta.textContent = "修改前：" + beforeSize + "　修改後：" + afterSize;
+
+    const diffLabel = document.createElement("div");
+    diffLabel.className = "review-diff-label";
+    diffLabel.textContent = "檔案差異";
+    const diff = renderReviewDiff(change.beforeContent, change.afterContent);
+
+    const actions = document.createElement("div");
+    actions.className = "review-actions";
+    const reject = document.createElement("button");
+    reject.className = "secondary-button";
+    reject.textContent = "拒絕這筆變更";
+    reject.addEventListener("click", async () => {
+      reject.disabled = true;
+      try {
+        const result = await window.plume.rejectChange(change.id);
+        showToast("已拒絕變更：" + result.path + "。原始檔案沒有變動。");
+        await renderReview();
+      } catch (error) {
+        showToast(error.message || "拒絕變更失敗。", true);
+        reject.disabled = false;
+      }
+    });
+    const accept = document.createElement("button");
+    accept.className = "primary-button";
+    accept.textContent = "接受並套用";
+    accept.addEventListener("click", async () => {
+      accept.disabled = true;
+      try {
+        const result = await window.plume.acceptChange(change.id);
+        if (result.accepted) showToast("已套用並備份：" + change.path);
+        else showToast(result.message || "這筆變更沒有套用。");
+        await renderReview();
+      } catch (error) {
+        showToast(error.message || "套用變更失敗。", true);
+        accept.disabled = false;
+      }
+    });
+    actions.append(reject, accept);
+    card.append(header, meta, diffLabel, diff, actions);
+    pendingHost.append(card);
+  });
+
+  const history = data.history || [];
+  if (!history.length) appendReviewEmpty(historyHost, "尚無已套用的檔案修改紀錄。");
+  history.forEach(entry => {
+    const row = document.createElement("article");
+    row.className = "history-change";
+    const info = document.createElement("div");
+    info.className = "history-change-info";
+    const path = document.createElement("strong");
+    path.textContent = entry.path;
+    const detail = document.createElement("small");
+    const date = entry.appliedAt ? new Date(entry.appliedAt).toLocaleString() : "時間不詳";
+    detail.textContent = (entry.action === "created" ? "建立" : "修改") + " · " + date +
+      (entry.revertedAt ? " · 已還原" : "");
+    info.append(path, detail);
+    const button = document.createElement("button");
+    button.className = "secondary-button";
+    button.textContent = entry.revertedAt ? "已還原" : "還原";
+    button.disabled = Boolean(entry.revertedAt);
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const result = await window.plume.revertChange(entry.id);
+        if (result.reverted) showToast("已還原：" + entry.path);
+        else showToast(result.message || "未還原。");
+        await renderReview();
+      } catch (error) {
+        showToast(error.message || "還原失敗。", true);
+        button.disabled = false;
+      }
+    });
+    row.append(info, button);
+    historyHost.append(row);
+  });
+}
+
+async function openReview() {
+  await renderReview();
+  $("#reviewDialog").showModal();
+}
+
 function bind() {
   $("#newChat").addEventListener("click", newConversation);
   $("#refreshChats").addEventListener("click", refreshConversationList);
   $("#navMemory").addEventListener("click", async () => { await renderMemory(); $("#memoryDialog").showModal(); });
+  $("#navReview").addEventListener("click", openReview);
+  $("#closeReview").addEventListener("click", () => $("#reviewDialog").close());
   $("#navChats").addEventListener("click", () => { $("#prompt").focus(); });
   $("#openSettings").addEventListener("click", openSettings);
   $("#settingsShortcut").addEventListener("click", openSettings);
@@ -349,6 +540,10 @@ function bind() {
     } else if (event.type === "file-change") {
       const action = event.action === "created" ? "已建立" : "已修改";
       showToast(action + "專案檔案：" + event.path);
+    } else if (event.type === "review-change") {
+      const labels = { staged: "已加入待審查草稿", cleared: "已移除無差異草稿", applied: "已接受並套用", rejected: "已拒絕", reverted: "已還原" };
+      showToast((labels[event.action] || "變更審查更新") + "：" + event.path);
+      refreshReviewCount();
     } else if (event.type === "assistant-progress") setActivity("正在整理工具結果…");
   });
 }
