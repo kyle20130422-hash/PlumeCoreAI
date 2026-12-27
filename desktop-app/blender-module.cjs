@@ -86,8 +86,9 @@ async function downloadToFile(url, destination, onProgress) {
 }
 
 async function installBlender(installRoot, onProgress = () => {}) {
-  const root = path.resolve(String(installRoot || ""));
-  if (!root || root === path.parse(root).root) throw new Error("請選擇非磁碟根目錄的安裝資料夾。");
+  const requestedRoot = String(installRoot || "").trim();
+  if (!requestedRoot) throw new Error("請先選擇 3D 引擎安裝資料夾。");
+  const root = path.resolve(requestedRoot);
   await fs.mkdir(root, { recursive: true });
   const finalRoot = path.join(root, "Blender-" + BLENDER_VERSION);
   if (await fs.stat(finalRoot).then(() => true).catch(() => false)) {
