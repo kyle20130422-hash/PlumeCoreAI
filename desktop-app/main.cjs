@@ -61,6 +61,15 @@ async function loadStore() {
     store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [] };
     await saveStore();
   }
+  store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
+  for (const task of store.tasks) {
+    if (task.status === "running") {
+      task.status = "interrupted";
+      task.phase = "程式重新啟動時此任務尚未完成";
+      task.updatedAt = new Date().toISOString();
+    }
+  }
+  store.tasks = store.tasks.slice(0, 60);
   await fs.mkdir(store.settings.workspacePath, { recursive: true }).catch(() => {});
 }
 
@@ -132,6 +141,13 @@ function updateTask(taskId, updates) {
   return task;
 }
 
+function publishTask(taskId) {
+  const task = store.tasks.find(item => item.id === String(taskId || ""));
+  if (task && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("agent:event", { type: "task-update", task: clone(task) });
+  }
+}
+
 function emitAgentEvent(payload) {
   const task = store.tasks.find(item => item.id === currentTaskId);
   if (task) {
@@ -165,6 +181,8 @@ function emitAgentEvent(payload) {
       } else if (payload.action === "rejected") {
         updateTask(task.id, { phase: "使用者拒絕了變更", eventText: "已拒絕：" + payload.path });
       }
+    } else if (payload.type === "3d-render-progress") {
+      updateTask(task.id, { phase: payload.text || "Blender 正在算圖", progress: Math.max(task.progress || 0, Math.min(98, 20 + Math.round((payload.percent || 0) * 0.7))), eventText: payload.text || "3D 算圖進度" });
     } else if (payload.type === "media-created") {
       updateTask(task.id, { phase: "素材已完成", progress: 96, eventText: "已產生：" + payload.path, activeFiles: [...(task.activeFiles || []), payload.path] });
     }
@@ -936,12 +954,14 @@ ipcMain.handle("app:get-state", async () => ({
   settings: clone(store.settings),
   conversations: store.conversations.map(summarizeConversation).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
   memories: clone(store.memories),
+  tasks: clone(store.tasks.slice(0, 40)),
   pendingChangeCount: store.pendingChanges.filter(item => item.status === "pending").length,
   models: await getModels().catch(() => []),
   dataDirectory: app.getPath("userData")
 }));
 
 ipcMain.handle("app:list-models", async () => getModels());
+ipcMain.handle("app:get-tasks", async () => clone(store.tasks.slice(0, 40)));
 ipcMain.handle("app:get-review-changes", async () => ({
   pending: clone(store.pendingChanges.filter(item => item.status === "pending")),
   history: clone(store.changeHistory.slice(0, 30))
@@ -1115,17 +1135,45 @@ ipcMain.handle("app:send-message", async (_event, payload) => {
   conversation.messages.push(userMessage);
   if (conversation.messages.length === 1 && text) conversation.title = text.slice(0, 42) + (text.length > 42 ? "…" : "");
   conversation.updatedAt = new Date().toISOString();
+  const task = {
+    id: makeId(),
+    conversationId: conversation.id,
+    title: (text || "分析桌面截圖").slice(0, 90),
+    status: "running",
+    phase: "正在分析與規劃",
+    progress: 5,
+    activeTool: "",
+    activeFiles: [],
+    events: [{ at: new Date().toISOString(), text: "任務已建立" }],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  store.tasks.unshift(task);
+  store.tasks = store.tasks.slice(0, 60);
+  currentTaskId = task.id;
+  publishTask(task.id);
   await saveStore();
   try {
     const answer = await runAgent(conversation, userMessage.content);
     conversation.messages.push({ id: makeId(), role: "assistant", content: answer, image: "", createdAt: new Date().toISOString() });
     conversation.updatedAt = new Date().toISOString();
+    const latestTask = store.tasks.find(item => item.id === task.id);
+    if (latestTask?.status === "waiting_review") {
+      updateTask(task.id, { phase: "等待你審查檔案變更", progress: 96, eventText: "AI 已提出檔案草稿，尚未套用到專案。" });
+    } else {
+      updateTask(task.id, { status: "completed", phase: "本輪任務已完成", progress: 100, activeTool: "", eventText: "AI 已完成本輪工作。" });
+    }
+    publishTask(task.id);
     await saveStore();
     return { answer, conversation: clone(conversation) };
   } catch (error) {
     conversation.messages.push({ id: makeId(), role: "assistant", content: "本機模型發生錯誤：" + String(error.message || error), image: "", createdAt: new Date().toISOString() });
+    updateTask(task.id, { status: "failed", phase: "任務失敗", activeTool: "", eventText: String(error.message || error) });
+    publishTask(task.id);
     await saveStore();
     throw error;
+  } finally {
+    currentTaskId = "";
   }
 });
 
