@@ -113,8 +113,17 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = spec["samples"]
+    scene.render.engine = spec.get("engine", "BLENDER_WORKBENCH")
+    if scene.render.engine == "BLENDER_WORKBENCH":
+        shading = scene.display.shading
+        shading.type = "SOLID"
+        shading.light = "STUDIO"
+        shading.color_type = "MATERIAL"
+        shading.show_shadows = True
+        shading.show_cavity = False
+        shading.show_specular_highlight = True
+    else:
+        scene.eevee.taa_render_samples = spec["samples"]
     scene.render.resolution_x = spec["width"]
     scene.render.resolution_y = spec["height"]
     scene.render.resolution_percentage = 100
