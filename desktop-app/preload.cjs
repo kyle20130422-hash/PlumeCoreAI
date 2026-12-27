@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld("plume", {
   listModels: () => ipcRenderer.invoke("app:list-models"),
   testModelTools: model => ipcRenderer.invoke("app:test-model-tools", model),
   getReviewChanges: () => ipcRenderer.invoke("app:get-review-changes"),
+  listWorkspaceDirectory: path => ipcRenderer.invoke("app:list-workspace-directory", path),
+  readWorkspaceFile: path => ipcRenderer.invoke("app:read-workspace-file", path),
   acceptChange: id => ipcRenderer.invoke("app:accept-change", id),
   rejectChange: id => ipcRenderer.invoke("app:reject-change", id),
   revertChange: id => ipcRenderer.invoke("app:revert-change", id),
