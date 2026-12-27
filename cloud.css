@@ -560,3 +560,19 @@ input::placeholder,textarea::placeholder{color:#637481}
   .participant-setting { grid-template-columns:1fr; }
   .participant-setting-top { grid-column:1; }
 }
+
+
+/* Local Ollama bridge status and model selector */
+.local-ollama-control {
+  display:flex; align-items:center; gap:7px; min-height:32px; padding:4px 7px;
+  border:1px solid var(--line); border-radius:7px; background:rgba(255,255,255,.025);
+}
+.local-ollama-control span { color:#91c9b6; font-size:9px; white-space:nowrap; }
+.local-ollama-control select {
+  max-width:145px; min-width:90px; min-height:25px; padding:3px 6px;
+  border:1px solid var(--line2); border-radius:5px; background:#111922; color:var(--text); font-size:9px;
+}
+.local-ollama-control button { min-height:25px; padding:3px 7px; font-size:9px; }
+@media(max-width:760px) {
+  .local-ollama-control { flex-wrap:wrap; justify-content:flex-end; }
+}
