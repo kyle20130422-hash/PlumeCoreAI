@@ -201,3 +201,9 @@ button:disabled{opacity:.5;cursor:wait}
   .file-browser-layout{grid-template-columns:42% minmax(0,1fr)}
   .browser-toolbar{gap:6px;padding-left:9px;padding-right:9px}
 }
+
+
+.file-preview-media{display:flex;flex:1;min-height:0;align-items:center;justify-content:center;overflow:auto;padding:14px;background:#0b1118}
+.file-preview-media img,.file-preview-media video{display:block;max-width:100%;max-height:100%;object-fit:contain;border:1px solid rgba(190,210,225,.12);border-radius:7px;background:#080c11}
+.file-preview-media audio{width:min(560px,100%)}
+.file-preview-content[hidden],.file-preview-media[hidden]{display:none!important}
