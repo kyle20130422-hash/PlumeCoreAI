@@ -14,6 +14,8 @@
     <button id="newChat" class="new-chat"><span>＋</span> 新對話</button>
     <div class="nav-label">工作區</div>
     <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
+    <button class="nav-item" id="navTasks"><span class="nav-glyph">▥</span> 任務中心 <span id="taskCount" class="count">0</span></button>
+    <button class="nav-item" id="nav3DStudio"><span class="nav-glyph">◇</span> 3D 影片工坊</button>
     <button class="nav-item" id="navFiles"><span class="nav-glyph">▣</span> 專案檔案</button>
     <button class="nav-item" id="navReview"><span class="nav-glyph">▤</span> 變更審查 <span id="reviewCount" class="count">0</span></button>
     <button class="nav-item" id="navMemory"><span class="nav-glyph">◈</span> 長期記憶 <span id="memoryCount" class="count">0</span></button>
@@ -158,6 +160,68 @@
       </div>
       <pre id="filePreviewContent" class="file-preview-content">從左側選取檔案，這裡會顯示目前磁碟中的內容。</pre>
     </section>
+  </div>
+</dialog>
+
+<dialog id="taskDialog" class="dialog task-dialog">
+  <div class="dialog-head">
+    <div><div class="eyebrow">AGENT TASKS</div><h2>任務中心</h2></div>
+    <div class="browser-head-actions">
+      <button id="refreshTasks" class="secondary-button" type="button">重新整理</button>
+      <button id="closeTasks" class="close-button" type="button">×</button>
+    </div>
+  </div>
+  <div class="task-dialog-layout">
+    <section class="task-list-pane">
+      <div class="browser-pane-title">最近任務</div>
+      <div id="taskList" class="task-list"></div>
+    </section>
+    <section class="task-detail-pane">
+      <div id="taskDetailEmpty" class="task-detail-empty">選取一個任務，查看執行進度、目前階段及已操作檔案。</div>
+      <div id="taskDetail" hidden>
+        <div class="task-detail-heading"><span id="taskDetailStatus" class="task-status">執行中</span><small id="taskDetailDate"></small></div>
+        <h3 id="taskDetailTitle">任務名稱</h3>
+        <div class="task-progress-track"><div id="taskDetailProgress" class="task-progress-fill"></div></div>
+        <div class="task-progress-meta"><strong id="taskDetailPhase">正在分析與規劃</strong><span id="taskDetailPercent">0%</span></div>
+        <section class="task-detail-section"><h4>目前操作的檔案</h4><div id="taskActiveFiles" class="task-file-list"></div></section>
+        <section class="task-detail-section"><h4>執行紀錄</h4><div id="taskEvents" class="task-event-list"></div></section>
+        <button id="openTaskConversation" class="secondary-button" type="button">開啟相關對話</button>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="threeDStudioDialog" class="dialog three-d-dialog">
+  <div class="dialog-head">
+    <div><div class="eyebrow">OPTIONAL CREATION MODULE</div><h2>3D 影片工坊</h2></div>
+    <button id="close3DStudio" class="close-button" type="button">×</button>
+  </div>
+  <div class="dialog-body">
+    <section class="engine-hero">
+      <div class="engine-icon">◇</div>
+      <div><strong>Blender 3D 製作引擎</strong><p>讓 AI 從文字描述建立 3D 物件、材質、相機、燈光及動畫，並輸出 MP4 與可編輯的 .blend 專案。</p></div>
+    </section>
+    <div class="engine-status-row"><span>引擎狀態</span><strong id="threeDEngineStatus">尚未安裝</strong></div>
+    <div class="engine-status-row"><span>目前版本</span><strong id="threeDEngineVersion">Blender 4.5.18</strong></div>
+    <div class="engine-status-row"><span>安裝位置</span><code id="threeDEngineLocation">尚未選擇</code></div>
+    <div class="engine-progress" id="threeDEngineProgressPanel" hidden>
+      <div class="task-progress-track"><div id="threeDEngineProgress" class="task-progress-fill"></div></div>
+      <div class="task-progress-meta"><strong id="threeDEngineProgressText">準備下載…</strong><span id="threeDEngineProgressPercent">0%</span></div>
+    </div>
+    <div class="engine-actions">
+      <button id="choose3DEngineLocation" class="secondary-button" type="button">選擇安裝磁碟／資料夾</button>
+      <button id="install3DEngine" class="primary-button" type="button" disabled>下載並安裝 3D 引擎</button>
+      <button id="open3DEngine" class="secondary-button" type="button" disabled>開啟 Blender</button>
+      <button id="remove3DEngine" class="danger-button" type="button" disabled>移除選用模組</button>
+    </div>
+    <div id="threeDEngineMessage" class="engine-message">此模組不包含在 PlumeCoreAI 安裝程式內。只有按下安裝並選擇位置後才會下載；安裝前會檢查官方 SHA-256 與磁碟空間。</div>
+    <div class="engine-feature-grid">
+      <div><strong>3D 場景</strong><small>幾何物件、3D 文字、材質、燈光與相機</small></div>
+      <div><strong>動畫</strong><small>位置、旋轉、縮放關鍵影格</small></div>
+      <div><strong>輸出</strong><small>MP4 影片 + Blender 可編輯專案</small></div>
+      <div><strong>安全</strong><small>只接受場景 JSON，不執行 AI 生成的 Python</small></div>
+    </div>
+    <button id="insert3DPrompt" class="secondary-button" type="button">填入 3D 測試提示詞</button>
   </div>
 </dialog>
 
