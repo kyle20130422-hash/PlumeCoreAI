@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, tasks: [], discussions: [], selectedDiscussionId: "", providerCatalog: [], providerProfiles: [], discussionSeatValues: [], selectedTaskId: "", engine: null, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
+const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, tasks: [], discussions: [], selectedDiscussionId: "", providerCatalog: [], providerProfiles: [], projectNotebook: { projectPath: "", entries: [] }, discussionSeatValues: [], selectedTaskId: "", engine: null, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
 let toastTimer;
 
 function showToast(message, error = false) {
@@ -1221,12 +1221,87 @@ async function open3DEngine() {
   }
 }
 
+async function refreshProjectNotebook() {
+  state.projectNotebook = await window.plume.getProjectNotebook();
+  renderProjectNotebook();
+}
+function renderProjectNotebook() {
+  const notebook = state.projectNotebook || { projectPath: "", entries: [] };
+  $("#projectNotebookPath").textContent = notebook.projectPath || "尚未選擇專案";
+  $("#projectNotebookCount").textContent = (notebook.entries || []).length + " 則筆記";
+  const host = $("#projectNotebookEntries");
+  host.replaceChildren();
+  if (!(notebook.entries || []).length) {
+    const empty = document.createElement("div");
+    empty.className = "project-notebook-empty";
+    empty.textContent = "目前沒有筆記。討論中的 AI 會在發現值得長期保留的專案知識時，自動提出並保存。";
+    host.append(empty);
+    return;
+  }
+  notebook.entries.forEach(entry => {
+    const card = document.createElement("article");
+    card.className = "project-notebook-entry";
+    const meta = document.createElement("small");
+    meta.textContent = (entry.source || "未知來源") + " · " + new Date(entry.updatedAt || entry.createdAt).toLocaleString();
+    const editor = document.createElement("textarea");
+    editor.rows = 3;
+    editor.maxLength = 2000;
+    editor.value = entry.content;
+    const actions = document.createElement("div");
+    actions.className = "notebook-entry-actions";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "secondary-button";
+    save.textContent = "保存修改";
+    save.addEventListener("click", async () => {
+      try {
+        await window.plume.updateProjectNotebookEntry({ id: entry.id, content: editor.value });
+        await refreshProjectNotebook();
+        showToast("已更新專案筆記。");
+      } catch (error) { showToast(error.message, true); }
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "danger-button";
+    remove.textContent = "刪除";
+    remove.addEventListener("click", async () => {
+      if (!confirm("確定刪除這則專案筆記？")) return;
+      try {
+        await window.plume.deleteProjectNotebookEntry(entry.id);
+        await refreshProjectNotebook();
+        showToast("已刪除專案筆記。");
+      } catch (error) { showToast(error.message, true); }
+    });
+    actions.append(save, remove);
+    card.append(meta, editor, actions);
+    host.append(card);
+  });
+}
+async function openProjectNotebook() {
+  await refreshProjectNotebook();
+  $("#projectNotebookInput").value = "";
+  $("#projectNotebookDialog").showModal();
+}
+async function addProjectNotebookEntry() {
+  const content = $("#projectNotebookInput").value.trim();
+  if (!content) return showToast("請先輸入筆記內容。", true);
+  try {
+    await window.plume.addProjectNotebookEntry({ content, source: "使用者" });
+    $("#projectNotebookInput").value = "";
+    await refreshProjectNotebook();
+    showToast("已保存到目前專案的共用筆記本。");
+  } catch (error) { showToast(error.message, true); }
+}
+
 function bind() {
   $("#newChat").addEventListener("click", newConversation);
   $("#refreshChats").addEventListener("click", refreshConversationList);
   $("#navMemory").addEventListener("click", async () => { await renderMemory(); $("#memoryDialog").showModal(); });
   $("#navTasks").addEventListener("click", openTaskDialog);
   $("#navDiscussions").addEventListener("click", openDiscussionRoom);
+  $("#navProjectNotebook").addEventListener("click", openProjectNotebook);
+  $("#closeProjectNotebook").addEventListener("click", () => $("#projectNotebookDialog").close());
+  $("#addProjectNotebookEntry").addEventListener("click", addProjectNotebookEntry);
   $("#closeDiscussions").addEventListener("click", () => $("#discussionDialog").close());
   $("#newDiscussion").addEventListener("click", openCreateDiscussion);
   $("#cancelDiscussion").addEventListener("click", cancelActiveDiscussion);
@@ -1310,6 +1385,11 @@ function bind() {
   $("#addMemory").addEventListener("click", addMemory);
   document.querySelectorAll("[data-prompt]").forEach(button => button.addEventListener("click", () => { $("#prompt").value = button.dataset.prompt || ""; $("#prompt").focus(); }));
   window.plume.onAgentEvent(event => {
+    if (event.type === "project-notebook-update") {
+      state.projectNotebook = event.notebook || state.projectNotebook;
+      if ($("#projectNotebookDialog").open) renderProjectNotebook();
+      showToast("AI 已將重要資訊保存到專案筆記本。");
+    }
     if (event.type === "discussion-update" && event.discussion) {
       const itemIndex = state.discussions.findIndex(item => item.id === event.discussion.id);
       if (itemIndex >= 0) state.discussions[itemIndex] = event.discussion;
