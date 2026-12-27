@@ -21,7 +21,7 @@ const {
 } = require("./agent-discussions.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.7.0";
+const APP_VERSION = "0.7.1";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
