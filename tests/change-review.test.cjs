@@ -26,20 +26,14 @@ test("stages a new file without changing the project until accepted", async t =>
 
 test("stages modifications and preserves the original snapshot", async t => {
   const root = await makeWorkspace(t);
-  await fs.writeFile(path.join(root, "app.js"), "const value = 1;
-", "utf8");
+  await fs.writeFile(path.join(root, "app.js"), "const value = 1;\n", "utf8");
   const pending = [];
-  const first = await stageWorkspaceChange(root, pending, "app.js", "const value = 2;
-");
-  const second = await stageWorkspaceChange(root, pending, "app.js", "const value = 3;
-");
+  const first = await stageWorkspaceChange(root, pending, "app.js", "const value = 2;\n");
+  const second = await stageWorkspaceChange(root, pending, "app.js", "const value = 3;\n");
   assert.equal(first.change.id, second.change.id);
-  assert.equal(second.change.beforeContent, "const value = 1;
-");
-  assert.equal(second.change.afterContent, "const value = 3;
-");
-  assert.equal(await fs.readFile(path.join(root, "app.js"), "utf8"), "const value = 1;
-");
+  assert.equal(second.change.beforeContent, "const value = 1;\n");
+  assert.equal(second.change.afterContent, "const value = 3;\n");
+  assert.equal(await fs.readFile(path.join(root, "app.js"), "utf8"), "const value = 1;\n");
 });
 
 test("removes a staged change when the proposal returns to original content", async t => {
@@ -97,4 +91,17 @@ test("reverts by deleting a file that was originally new", async t => {
   const history = await applyWorkspaceChange(staged.change, data);
   await revertWorkspaceChange(history);
   await assert.rejects(fs.stat(path.join(root, "new.txt")), { code: "ENOENT" });
+});
+
+test("refuses rollback when a file has been edited after accepting a change", async t => {
+  const root = await makeWorkspace(t);
+  const data = await fs.mkdtemp(path.join(os.tmpdir(), "plumecoreai-backups-"));
+  t.after(() => fs.rm(data, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "app.js"), "before", "utf8");
+  const pending = [];
+  const staged = await stageWorkspaceChange(root, pending, "app.js", "after");
+  const history = await applyWorkspaceChange(staged.change, data);
+  await fs.writeFile(path.join(root, "app.js"), "changed again", "utf8");
+  await assert.rejects(revertWorkspaceChange(history), /套用後又被修改/);
+  assert.equal(await fs.readFile(path.join(root, "app.js"), "utf8"), "changed again");
 });
