@@ -14,7 +14,7 @@ function finiteNumber(value, fallback, min, max, label) {
 
 function safeColor(value, fallback, label) {
   const color = value === undefined || value === null ? fallback : String(value).trim();
-  if (!/^#[0-9a-f]{3,8}$/i.test(color) && !COLOR_NAMES.has(color.toLowerCase())) {
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) && !COLOR_NAMES.has(color.toLowerCase())) {
     throw new Error(label + " 必須使用十六進位色碼或支援的基本顏色名稱。");
   }
   return color;
@@ -48,13 +48,12 @@ function normalizeMotion(input, duration) {
   }
   if (!Object.keys(from).length && !Object.keys(to).length) throw new Error("motion 至少需要一個 from 或 to 屬性。");
   const easing = ["linear", "ease-in", "ease-out", "ease-in-out"].includes(input.easing) ? input.easing : "ease-in-out";
-  return {
-    from,
-    to,
-    delay: finiteNumber(input.delay, 0, 0, duration, "motion.delay"),
-    duration: finiteNumber(input.duration, duration, 0.1, duration, "motion.duration"),
-    easing
-  };
+  const delay = finiteNumber(input.delay, 0, 0, duration, "motion.delay");
+  const motionDuration = finiteNumber(input.duration, duration - delay, 0.1, duration, "motion.duration");
+  if (delay + motionDuration > duration + 0.000001) {
+    throw new Error("motion.delay + motion.duration 不能超過影片總長度。");
+  }
+  return { from, to, delay, duration: motionDuration, easing };
 }
 
 function normalizeElement(element, index, duration) {
@@ -69,7 +68,7 @@ function normalizeElement(element, index, duration) {
     height: finiteNumber(element.height, type === "circle" ? 100 : 80, 0, 4096, "element.height"),
     radius: finiteNumber(element.radius, 16, 0, 2048, "element.radius"),
     fill: safeColor(element.fill, "#ffffff", "element.fill"),
-    stroke: element.stroke == null ? "" : safeColor(element.stroke, "", "element.stroke"),
+    stroke: element.stroke ? safeColor(element.stroke, "", "element.stroke") : "",
     lineWidth: finiteNumber(element.lineWidth, 2, 0, 128, "element.lineWidth"),
     opacity: finiteNumber(element.opacity, 1, 0, 1, "element.opacity"),
     rotation: finiteNumber(element.rotation, 0, -3600, 3600, "element.rotation"),
