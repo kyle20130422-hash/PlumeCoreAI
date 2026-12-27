@@ -12,7 +12,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
-OutputDir=dist
+OutputDir=..\dist
 OutputBaseFilename=PlumeCoreAI-Local-Agent-Setup
 Compression=lzma2
 SolidCompression=yes
@@ -23,9 +23,9 @@ UninstallDisplayIcon={app}\node.exe
 Name: "startup"; Description: "登入 Windows 時自動啟動本機執行端"; GroupDescription: "其他設定："; Flags: unchecked
 
 [Files]
-Source: "dist\agent\node.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\agent\agent.mjs"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\agent\dashboard.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\agent\node.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\agent\agent.mjs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\agent\dashboard.html"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\PlumeCoreAI 本機執行端測試頁"; Filename: "http://127.0.0.1:47321/"
