@@ -411,6 +411,7 @@ async function loadWorkspaceFolder(requestedPath) {
 }
 
 function resetFilePreviewMedia() {
+  $("#filePreviewMedia").hidden = true;
   $("#filePreviewImage").hidden = true;
   $("#filePreviewImage").removeAttribute("src");
   $("#filePreviewVideo").pause();
@@ -433,13 +434,16 @@ async function previewWorkspaceFile(item) {
     const file = await window.plume.readWorkspaceFile(item.path);
     $("#filePreviewMeta").textContent = formatSize(file.bytes) + (file.truncated ? " · 內容已截斷" : "");
     if (file.kind === "image") {
+      $("#filePreviewMedia").hidden = false;
       $("#filePreviewImage").src = file.dataUrl;
       $("#filePreviewImage").hidden = false;
     } else if (file.kind === "video") {
+      $("#filePreviewMedia").hidden = false;
       $("#filePreviewVideo").src = file.dataUrl;
       $("#filePreviewVideo").hidden = false;
       $("#filePreviewVideo").load();
     } else if (file.kind === "audio") {
+      $("#filePreviewMedia").hidden = false;
       $("#filePreviewAudio").src = file.dataUrl;
       $("#filePreviewAudio").hidden = false;
       $("#filePreviewAudio").load();
