@@ -68,11 +68,11 @@ PlumeCoreAI 另提供 Windows 本機橋接安裝程式，內含 Node.js 執行�
 
 ## 原生 Windows 桌面版
 
-新的 PlumeCoreAI Desktop 正在取代舊的「本機執行端瀏覽器測試頁」。桌面版使用 Electron 建立獨立 Windows 視窗，具備本機 Ollama 對話、持久化聊天紀錄、長期記憶、桌面截圖、工作區檔案操作及逐次授權的電腦操作工具。
+PlumeCoreAI Desktop v0.2.0 以 Codex 式專案代理為首要目標。桌面版使用 Electron 建立獨立 Windows 視窗，可選擇專案根目錄、分析專案結構、讀取程式碼、建立／修改檔案，以及在取得授權後執行建置與測試命令；本機 Ollama、持久化聊天紀錄與長期記憶仍保留。
 
 - 開發啟動：`npm install` 後執行 `npm run desktop:dev`
 - Windows 安裝檔：`npm run desktop:dist`
-- 建置產物：`release/PlumeCoreAI-Desktop-0.1.0-Setup.exe`
+- 建置產物：`release/PlumeCoreAI-Desktop-0.2.0-Setup.exe`
 - 使用者資料：Electron userData 資料夾中的 `data/plumecoreai-data.json`
 
-電腦操作必須由使用者逐次允許；檔案工具限制在使用者選擇的工作區內。此版本不提供任意命令列執行。Ollama 與模型權重需要另外安裝。
+檔案操作僅限使用者選擇的專案工作區。每次建立／修改檔案與執行專案命令都必須由使用者逐次允許；不提供任意 shell、命令管線或 PowerShell/CMD 腳本。Ollama 與模型權重需要另外安裝。
