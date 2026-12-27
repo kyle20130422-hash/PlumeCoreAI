@@ -14,6 +14,7 @@
     <button id="newChat" class="new-chat"><span>＋</span> 新對話</button>
     <div class="nav-label">工作區</div>
     <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
+    <button class="nav-item" id="navFiles"><span class="nav-glyph">▣</span> 專案檔案</button>
     <button class="nav-item" id="navReview"><span class="nav-glyph">▤</span> 變更審查 <span id="reviewCount" class="count">0</span></button>
     <button class="nav-item" id="navMemory"><span class="nav-glyph">◈</span> 長期記憶 <span id="memoryCount" class="count">0</span></button>
     <div class="history-heading"><span>最近對話</span><button id="refreshChats" title="重新整理">↻</button></div>
@@ -127,6 +128,34 @@
     </section>
   </div>
 </dialog>
+<dialog id="fileBrowserDialog" class="dialog file-browser-dialog">
+  <div class="dialog-head">
+    <div><div class="eyebrow">PROJECT EXPLORER</div><h2>專案檔案</h2><small id="fileBrowserRoot" class="browser-root-path"></small></div>
+    <div class="browser-head-actions">
+      <button id="refreshFileBrowser" class="secondary-button" type="button">重新整理</button>
+      <button id="closeFileBrowser" class="close-button" type="button">×</button>
+    </div>
+  </div>
+  <div class="browser-toolbar">
+    <button id="fileBrowserUp" class="secondary-button" type="button">上一層</button>
+    <div id="fileBrowserBreadcrumbs" class="browser-breadcrumbs"></div>
+    <span id="fileBrowserStatus" class="browser-status"></span>
+  </div>
+  <div class="file-browser-layout">
+    <section class="browser-list-pane">
+      <div class="browser-pane-title">資料夾與檔案</div>
+      <div id="fileBrowserItems" class="browser-items"></div>
+    </section>
+    <section class="browser-preview-pane">
+      <div class="browser-preview-heading">
+        <div><strong id="filePreviewTitle">選取文字檔以預覽</strong><small id="filePreviewMeta">支援 UTF-8 文字檔，最大 500 KB</small></div>
+      </div>
+      <div id="filePreviewNotice" class="file-preview-notice" hidden></div>
+      <pre id="filePreviewContent" class="file-preview-content">從左側選取檔案，這裡會顯示目前磁碟中的內容。</pre>
+    </section>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" hidden></div>
 <script src="./renderer.js"></script>
 </body>
