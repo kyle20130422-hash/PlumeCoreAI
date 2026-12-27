@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, tasks: [], selectedTaskId: "", engine: null, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
+const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, tasks: [], discussions: [], selectedDiscussionId: "", providerCatalog: [], providerProfiles: [], discussionSeatValues: [], selectedTaskId: "", engine: null, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
 let toastTimer;
 
 function showToast(message, error = false) {
@@ -773,6 +773,343 @@ async function refreshTasks() {
 async function openTaskDialog() {
   await refreshTasks();
   $("#taskDialog").showModal();
+}
+
+
+async function refreshDiscussions() {
+  state.discussions = await window.plume.getDiscussions();
+  renderDiscussionList();
+  $("#discussionCount").textContent = String(state.discussions.length);
+  const selected = state.discussions.find(item => item.id === state.selectedDiscussionId);
+  if (selected) renderDiscussionDetail(selected);
+}
+
+function discussionStatusLabel(status) {
+  return ({
+    queued: "等待開始", running: "討論中", completed: "已完成",
+    partial: "部分完成", failed: "失敗", cancelled: "已取消", interrupted: "已中斷"
+  })[status] || "未知狀態";
+}
+
+function renderDiscussionList() {
+  const host = $("#discussionList");
+  host.replaceChildren();
+  if (!state.discussions.length) {
+    const empty = document.createElement("div");
+    empty.className = "discussion-list-empty";
+    empty.textContent = "目前沒有討論串。你可以建立新討論，或在主對話中請 AI 自行召集其他模型討論。";
+    host.append(empty);
+  }
+  state.discussions.forEach(item => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "discussion-list-item" + (item.id === state.selectedDiscussionId ? " selected" : "");
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const meta = document.createElement("small");
+    meta.textContent = discussionStatusLabel(item.status) + " · " + item.participants.length + " 個席位";
+    const phase = document.createElement("span");
+    phase.textContent = item.phase || "";
+    button.append(title, meta, phase);
+    button.addEventListener("click", async () => {
+      state.selectedDiscussionId = item.id;
+      renderDiscussionList();
+      renderDiscussionDetail(item);
+    });
+    host.append(button);
+  });
+}
+
+function renderDiscussionDetail(discussion) {
+  if (!discussion) {
+    $("#discussionEmpty").hidden = false;
+    $("#discussionDetail").hidden = true;
+    return;
+  }
+  $("#discussionEmpty").hidden = true;
+  $("#discussionDetail").hidden = false;
+  $("#discussionStatus").textContent = discussionStatusLabel(discussion.status);
+  $("#discussionStatus").className = "discussion-status " + String(discussion.status || "");
+  $("#discussionTitle").textContent = discussion.title || "未命名討論";
+  $("#discussionMeta").textContent = discussion.prompt || "";
+  $("#discussionProgress").style.width = Math.max(0, Math.min(100, Number(discussion.progress || 0))) + "%";
+  $("#discussionPhase").textContent = discussion.phase || "";
+  const participants = $("#discussionParticipants");
+  participants.replaceChildren();
+  (discussion.participants || []).forEach(participant => {
+    const chip = document.createElement("div");
+    chip.className = "discussion-participant";
+    const name = document.createElement("strong");
+    name.textContent = participant.seatName;
+    const model = document.createElement("small");
+    model.textContent = participant.profileLabel + " · " + participant.model;
+    chip.append(name, model);
+    participants.append(chip);
+  });
+  const messages = $("#discussionMessages");
+  messages.replaceChildren();
+  (discussion.messages || []).forEach(message => {
+    const card = document.createElement("article");
+    card.className = "discussion-message " + String(message.kind || "message");
+    const heading = document.createElement("div");
+    heading.className = "discussion-message-heading";
+    const seat = document.createElement("strong");
+    seat.textContent = message.seatName || "AI 代理";
+    const provenance = document.createElement("small");
+    const roundLabel = ({ proposal: "獨立提案", review: "交叉審查／投票", decision: "主持決議", error: "錯誤紀錄" })[message.round] || message.round || "發言";
+    provenance.textContent = roundLabel + " · " + (message.provider || "") + " / " + (message.model || "");
+    heading.append(seat, provenance);
+    const body = document.createElement("div");
+    body.className = "discussion-message-content";
+    body.textContent = message.content || "";
+    card.append(heading, body);
+    messages.append(card);
+  });
+  const hasDecision = Boolean(discussion.decision);
+  $("#discussionDecision").hidden = !hasDecision;
+  $("#discussionDecisionText").textContent = discussion.decision || "";
+  if (messages.childElementCount) messages.lastElementChild.scrollIntoView({ block: "nearest" });
+}
+
+async function openDiscussionRoom() {
+  await Promise.all([refreshDiscussions(), refreshAIProviders()]);
+  if (state.discussions.length && !state.selectedDiscussionId) state.selectedDiscussionId = state.discussions[0].id;
+  const selected = state.discussions.find(item => item.id === state.selectedDiscussionId);
+  renderDiscussionDetail(selected || null);
+  $("#discussionDialog").showModal();
+}
+
+async function refreshAIProviders() {
+  const saved = await window.plume.getAIProviders();
+  state.providerCatalog = (saved.providers || []).filter(item => item.id !== "deepseek");
+  state.providerProfiles = saved.profiles || [];
+  renderAIProviderList();
+  return saved;
+}
+
+function renderAIProviderList() {
+  const host = $("#aiProviderList");
+  host.replaceChildren();
+  if (!state.providerProfiles.length) {
+    const empty = document.createElement("div");
+    empty.className = "provider-empty";
+    empty.textContent = "尚未保存 AI 連線。先新增 OpenAI、Google Gemini、OpenRouter 或其他支援的供應商。";
+    host.append(empty);
+  }
+  state.providerProfiles.forEach(profile => {
+    const card = document.createElement("article");
+    card.className = "ai-provider-item";
+    const info = document.createElement("div");
+    info.className = "ai-provider-info";
+    const name = document.createElement("strong");
+    name.textContent = profile.label;
+    const model = document.createElement("small");
+    model.textContent = profile.provider + " · " + profile.model;
+    const key = document.createElement("span");
+    key.textContent = profile.hasKey ? "已保存 API Key" : "不需要 API Key";
+    info.append(name, model, key);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary-button";
+    edit.textContent = "編輯";
+    edit.addEventListener("click", () => fillAIProviderForm(profile));
+    card.append(info, edit);
+    host.append(card);
+  });
+}
+
+function resetAIProviderForm() {
+  $("#aiProviderId").value = "";
+  $("#aiProviderType").disabled = false;
+  $("#aiProviderLabel").value = "";
+  $("#aiProviderBaseUrl").value = state.providerCatalog[0]?.baseUrl || "";
+  $("#aiProviderKey").value = "";
+  $("#aiProviderModel").value = "";
+  $("#aiProviderFormStatus").textContent = "";
+  $("#deleteAIProvider").disabled = true;
+  $("#aiProviderModelOptions").replaceChildren();
+  if (state.providerCatalog.length) $("#aiProviderType").value = state.providerCatalog[0].id;
+}
+
+function fillAIProviderForm(profile) {
+  $("#aiProviderId").value = profile.id;
+  $("#aiProviderType").value = profile.provider;
+  $("#aiProviderType").disabled = true;
+  $("#aiProviderLabel").value = profile.label || "";
+  $("#aiProviderBaseUrl").value = profile.baseUrl || "";
+  $("#aiProviderKey").value = "";
+  $("#aiProviderModel").value = profile.model || "";
+  $("#aiProviderFormStatus").textContent = "編輯模式：API Key 欄位留空會保留原本的 Key。";
+  $("#deleteAIProvider").disabled = false;
+  $("#aiProviderModelOptions").replaceChildren();
+}
+
+function renderProviderCatalog() {
+  const select = $("#aiProviderType");
+  select.replaceChildren();
+  state.providerCatalog.forEach(provider => select.append(new Option(provider.name, provider.id)));
+  select.addEventListener("change", () => {
+    const provider = state.providerCatalog.find(item => item.id === select.value);
+    if (provider) $("#aiProviderBaseUrl").value = provider.baseUrl;
+    $("#aiProviderKey").value = "";
+    $("#aiProviderModel").value = "";
+    $("#aiProviderModelOptions").replaceChildren();
+  });
+}
+
+async function openAIProviderDialog() {
+  await refreshAIProviders();
+  renderProviderCatalog();
+  resetAIProviderForm();
+  $("#aiProviderDialog").showModal();
+}
+
+async function discoverModelsFromProviderForm() {
+  const input = {
+    provider: $("#aiProviderType").value,
+    baseUrl: $("#aiProviderBaseUrl").value.trim(),
+    apiKey: $("#aiProviderKey").value.trim()
+  };
+  $("#aiProviderFormStatus").textContent = "正在讀取供應商模型清單…";
+  $("#discoverAIProviderModels").disabled = true;
+  try {
+    const result = await window.plume.discoverAIProviderModelsInput(input);
+    const options = $("#aiProviderModelOptions");
+    options.replaceChildren();
+    (result.models || []).forEach(model => options.append(new Option(model, model)));
+    if (result.models?.length && !$("#aiProviderModel").value) $("#aiProviderModel").value = result.models[0];
+    $("#aiProviderFormStatus").textContent = "找到 " + (result.models || []).length + " 個可用模型。";
+  } catch (error) {
+    $("#aiProviderFormStatus").textContent = error.message || "讀取模型失敗。";
+  } finally {
+    $("#discoverAIProviderModels").disabled = false;
+  }
+}
+
+async function saveAIProvider() {
+  const input = {
+    id: $("#aiProviderId").value || undefined,
+    provider: $("#aiProviderType").value,
+    label: $("#aiProviderLabel").value.trim(),
+    baseUrl: $("#aiProviderBaseUrl").value.trim(),
+    apiKey: $("#aiProviderKey").value,
+    model: $("#aiProviderModel").value.trim()
+  };
+  $("#saveAIProvider").disabled = true;
+  $("#aiProviderFormStatus").textContent = "正在保存連線…";
+  try {
+    const result = await window.plume.saveAIProvider(input);
+    await refreshAIProviders();
+    fillAIProviderForm(result.profile);
+    $("#aiProviderFormStatus").textContent = "連線已保存；API Key 不會顯示在清單或討論紀錄中。";
+    showToast("AI 連線已保存。");
+  } catch (error) {
+    $("#aiProviderFormStatus").textContent = error.message || "保存失敗。";
+  } finally {
+    $("#saveAIProvider").disabled = false;
+  }
+}
+
+async function deleteAIProvider() {
+  const id = $("#aiProviderId").value;
+  if (!id) return;
+  if (!window.confirm("確定刪除這組 AI 連線？已保存的討論紀錄不會被刪除，但這組連線將無法再用於新討論。")) return;
+  try {
+    await window.plume.deleteAIProvider(id);
+    state.providerProfiles = state.providerProfiles.filter(item => item.id !== id);
+    resetAIProviderForm();
+    renderAIProviderList();
+    showToast("AI 連線已刪除。");
+  } catch (error) {
+    showToast(error.message || "刪除連線失敗。", true);
+  }
+}
+
+function renderDiscussionSeatRows(values) {
+  state.discussionSeatValues = [...values].slice(0, 10);
+  const host = $("#discussionSeatList");
+  host.replaceChildren();
+  state.discussionSeatValues.forEach((value, index) => {
+    const row = document.createElement("div");
+    row.className = "discussion-seat-row";
+    const number = document.createElement("strong");
+    number.textContent = "席位 " + (index + 1);
+    const select = document.createElement("select");
+    select.className = "discussion-seat-select";
+    select.setAttribute("aria-label", "第 " + (index + 1) + " 個 AI 席位");
+    if (!state.providerProfiles.length) select.append(new Option("請先新增 AI 連線", ""));
+    state.providerProfiles.forEach(profile => {
+      select.append(new Option(profile.label + " · " + profile.model, profile.id));
+    });
+    select.value = state.providerProfiles.some(profile => profile.id === value) ? value : (state.providerProfiles[0]?.id || "");
+    select.addEventListener("change", () => { state.discussionSeatValues[index] = select.value; });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "discussion-seat-remove";
+    remove.textContent = "移除";
+    remove.disabled = state.discussionSeatValues.length <= 2;
+    remove.addEventListener("click", () => {
+      if (state.discussionSeatValues.length <= 2) return;
+      const next = [...state.discussionSeatValues];
+      next.splice(index, 1);
+      renderDiscussionSeatRows(next);
+    });
+    row.append(number, select, remove);
+    host.append(row);
+  });
+}
+
+async function openCreateDiscussion() {
+  await refreshAIProviders();
+  const defaults = Array.isArray(state.settings.discussionParticipantProfileIds) ? state.settings.discussionParticipantProfileIds : [];
+  const usableDefaults = defaults.filter(id => state.providerProfiles.some(profile => profile.id === id));
+  const fallback = state.providerProfiles.slice(0, 2).map(profile => profile.id);
+  const seats = usableDefaults.length >= 2 ? usableDefaults : fallback;
+  renderDiscussionSeatRows(seats.length >= 2 ? seats : ["", ""]);
+  $("#discussionTitleInput").value = "";
+  $("#discussionPromptInput").value = "";
+  $("#saveDefaultDiscussionSeats").checked = false;
+  $("#discussionFormStatus").textContent = state.providerProfiles.length < 2
+    ? "請先到「管理 AI 連線」建立至少兩組連線（同一連線也能重複加入）。" : "";
+  $("#startDiscussion").disabled = state.providerProfiles.length === 0;
+  $("#createDiscussionDialog").showModal();
+}
+
+async function submitDiscussion() {
+  const title = $("#discussionTitleInput").value.trim();
+  const prompt = $("#discussionPromptInput").value.trim();
+  const profileIds = [...document.querySelectorAll(".discussion-seat-select")].map(select => select.value).filter(Boolean);
+  if (!title || !prompt) {
+    $("#discussionFormStatus").textContent = "請填寫討論標題和主題需求。";
+    return;
+  }
+  if (profileIds.length < 2 || profileIds.length > 10) {
+    $("#discussionFormStatus").textContent = "討論必須包含 2 至 10 個有效席位。";
+    return;
+  }
+  $("#startDiscussion").disabled = true;
+  $("#discussionFormStatus").textContent = "正在建立討論串；授權確認後，各 AI 會依序發言…";
+  try {
+    if ($("#saveDefaultDiscussionSeats").checked) {
+      state.settings.discussionParticipantProfileIds = await window.plume.setDefaultDiscussionSeats(profileIds);
+    }
+    $("#createDiscussionDialog").close();
+    $("#discussionDialog").close();
+    const result = await window.plume.startDiscussion({ title, prompt, profileIds });
+    const index = state.discussions.findIndex(item => item.id === result.id);
+    if (index >= 0) state.discussions[index] = result;
+    else state.discussions.unshift(result);
+    state.selectedDiscussionId = result.id;
+    $("#discussionDialog").showModal();
+    renderDiscussionList();
+    renderDiscussionDetail(result);
+    showToast(result.status === "completed" ? "多 AI 討論已完成。" : "討論已保存：" + discussionStatusLabel(result.status), result.status === "failed");
+  } catch (error) {
+    showToast(error.message || "無法開始 AI 討論。", true);
+    $("#discussionDialog").showModal();
+  } finally {
+    $("#startDiscussion").disabled = false;
+  }
 }
 
 function render3DEngineStatus() {
