@@ -7,8 +7,9 @@ const { execFile, spawn } = require("node:child_process");
 const { promisify } = require("node:util");
 const {
   resolveWorkspacePath, relativePathForDisplay, listWorkspaceDirectory,
-  listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, searchWorkspaceFiles, writeWorkspaceFile, editWorkspaceFile
+  listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
+const { searchWorkspaceFiles } = require("./workspace-search.cjs");
 const { validateMediaSpec, parseMediaTextCommand } = require("./media-tools.cjs");
 const { validate3DScene } = require("./scene3d-tools.cjs");
 const { BLENDER_VERSION, installBlender, removeBlender } = require("./blender-module.cjs");
