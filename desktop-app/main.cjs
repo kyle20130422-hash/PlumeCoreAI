@@ -36,7 +36,7 @@ const DEFAULT_SETTINGS = {
 };
 
 let mainWindow;
-let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [] };
+let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [], projectNotebooks: {} };
 let storeFile = "";
 let lastCaptureSize = null;
 let currentTaskId = "";
@@ -66,10 +66,11 @@ async function loadStore() {
       pendingChanges: Array.isArray(parsed.pendingChanges) ? parsed.pendingChanges : [],
       changeHistory: Array.isArray(parsed.changeHistory) ? parsed.changeHistory : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 60) : [],
-      discussions: Array.isArray(parsed.discussions) ? parsed.discussions.slice(0, 80) : []
+      discussions: Array.isArray(parsed.discussions) ? parsed.discussions.slice(0, 80) : [],
+      projectNotebooks: parsed.projectNotebooks && typeof parsed.projectNotebooks === "object" && !Array.isArray(parsed.projectNotebooks) ? parsed.projectNotebooks : {}
     };
   } catch {
-    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [] };
+    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [], projectNotebooks: {} };
     await saveStore();
   }
   store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
@@ -82,6 +83,7 @@ async function loadStore() {
   }
   store.tasks = store.tasks.slice(0, 60);
   store.discussions = Array.isArray(store.discussions) ? store.discussions.slice(0, 80) : [];
+  store.projectNotebooks = store.projectNotebooks && typeof store.projectNotebooks === "object" ? store.projectNotebooks : {};
   for (const discussion of store.discussions) {
     if (discussion.status === "running") {
       discussion.status = "interrupted";
@@ -831,6 +833,56 @@ async function getProviderModules() {
   return providerModulesPromise;
 }
 
+function currentProjectNotebookKey() {
+  return path.resolve(store.settings.workspacePath || "").toLowerCase();
+}
+function getCurrentProjectNotebook() {
+  const key = currentProjectNotebookKey();
+  const notebook = store.projectNotebooks[key] || { projectPath: store.settings.workspacePath, entries: [] };
+  return { projectPath: notebook.projectPath, entries: clone(notebook.entries || []) };
+}
+function addProjectNotebookEntry(input) {
+  const content = String(input?.content || "").trim().slice(0, 2000);
+  if (!content) throw new Error("筆記內容不可為空。");
+  const key = currentProjectNotebookKey();
+  const notebook = store.projectNotebooks[key] || { projectPath: store.settings.workspacePath, entries: [] };
+  const normalized = content.toLowerCase().replace(/\\s+/g, " ");
+  const duplicate = notebook.entries.find(item => String(item.content || "").toLowerCase().replace(/\\s+/g, " ") === normalized);
+  if (duplicate) return { added: false, duplicate: true, entry: duplicate };
+  const entry = { id: makeId(), content, source: String(input?.source || "使用者").slice(0, 80), discussionId: String(input?.discussionId || "").slice(0, 80), createdAt: new Date().toISOString() };
+  notebook.entries.unshift(entry);
+  notebook.entries = notebook.entries.slice(0, 200);
+  notebook.projectPath = store.settings.workspacePath;
+  store.projectNotebooks[key] = notebook;
+  return { added: true, entry };
+}
+function updateProjectNotebookEntry(id, content) {
+  const key = currentProjectNotebookKey();
+  const notebook = store.projectNotebooks[key];
+  const entry = notebook?.entries?.find(item => item.id === String(id));
+  if (!entry) throw new Error("找不到這筆專案筆記。");
+  entry.content = String(content || "").trim().slice(0, 2000);
+  if (!entry.content) throw new Error("筆記內容不可為空。");
+  entry.updatedAt = new Date().toISOString();
+  return entry;
+}
+function deleteProjectNotebookEntry(id) {
+  const key = currentProjectNotebookKey();
+  const notebook = store.projectNotebooks[key];
+  if (!notebook) return false;
+  const before = notebook.entries.length;
+  notebook.entries = notebook.entries.filter(item => item.id !== String(id));
+  return notebook.entries.length !== before;
+}
+function extractProjectNotebookNote(content) {
+  const match = String(content || "").match(/<PROJECT_NOTE>\\s*([\\s\\S]*?)\\s*<\\/PROJECT_NOTE>/i);
+  return match ? match[1].trim().slice(0, 2000) : "";
+}
+function projectNotebookContext() {
+  const notebook = getCurrentProjectNotebook();
+  return notebook.entries.length ? notebook.entries.map((item, index) => (index + 1) + ". " + item.content).join("\\n") : "目前沒有專案筆記。";
+}
+
 function publishDiscussion(discussion) {
   if (!discussion) return;
   if (activeDiscussionId === discussion.id && currentTaskId) {
@@ -1282,6 +1334,10 @@ ipcMain.handle("app:get-state", async () => ({
 ipcMain.handle("app:list-models", async () => getModels());
 ipcMain.handle("app:get-tasks", async () => clone(store.tasks.slice(0, 40)));
 ipcMain.handle("app:get-discussions", async () => store.discussions.slice(0, 80).map(publicDiscussion));
+ipcMain.handle("app:get-project-notebook", async () => getCurrentProjectNotebook());
+ipcMain.handle("app:add-project-notebook-entry", async (_event, input) => { const result = addProjectNotebookEntry(input); await saveStore(); return result; });
+ipcMain.handle("app:update-project-notebook-entry", async (_event, input) => { const result = updateProjectNotebookEntry(input?.id, input?.content); await saveStore(); return result; });
+ipcMain.handle("app:delete-project-notebook-entry", async (_event, id) => { const result = deleteProjectNotebookEntry(id); await saveStore(); return { deleted: result }; });
 ipcMain.handle("app:get-discussion", async (_event, id) => publicDiscussion(store.discussions.find(item => item.id === String(id || "")) || null));
 ipcMain.handle("app:get-ai-providers", async () => {
   const modules = await getProviderModules();
