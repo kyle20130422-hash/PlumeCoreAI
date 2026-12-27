@@ -28,6 +28,7 @@
     <header class="topbar">
       <div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="chatTitle">新的對話</h1></div>
       <div class="top-actions">
+        <button id="chooseWorkspaceTop" class="workspace-picker" type="button" title="選擇專案工作區"><span>專案工作區</span><strong id="workspaceTitle">尚未選擇</strong></button>
         <div class="model-picker"><span class="model-dot"></span><select id="modelSelect" aria-label="選擇 Ollama 模型"><option>正在讀取模型…</option></select><button id="refreshModels" title="重新偵測模型">↻</button></div>
         <button id="settingsShortcut" class="icon-button" title="設定">⚙</button>
       </div>
@@ -37,12 +38,12 @@
       <div id="welcome" class="welcome">
         <div class="welcome-mark">P</div>
         <div class="welcome-kicker">PLUMECOREAI · LOCAL INTELLIGENCE</div>
-        <h2>今天要完成什麼？</h2>
-        <p>使用本機 Ollama 思考、記住你的偏好，並在取得授權後協助操作電腦。</p>
+        <h2>要在這個專案完成什麼？</h2>
+        <p>選定專案資料夾後，我會先閱讀程式結構，再直接建立或修改檔案，並在允許時執行測試。</p>
         <div class="suggestions">
-          <button data-prompt="請查看我的桌面目前開著什麼，先告訴我你看到的內容。"><span>▣</span><strong>查看桌面</strong><small>擷取螢幕並理解畫面</small></button>
-          <button data-prompt="請幫我整理目前工作區有哪些檔案，先列出清單，不要修改任何內容。"><span>▤</span><strong>整理工作區</strong><small>列出與閱讀專案檔案</small></button>
-          <button data-prompt="請向我介紹你可以使用哪些電腦操作工具，以及哪些操作需要我的授權。"><span>⌘</span><strong>電腦操作</strong><small>了解可執行的操作</small></button>
+          <button data-prompt="請先檢查目前專案的結構、技術和重要設定檔，閱讀必要文件後告訴我目前專案狀態，不要修改檔案。"><span>⌕</span><strong>理解專案</strong><small>分析資料夾與技術架構</small></button>
+          <button data-prompt="請先檢查目前專案，再依照我的需求直接新增功能、建立必要檔案並整合到現有程式，不要只在聊天中貼程式碼。"><span>＋</span><strong>建立功能</strong><small>直接在工作區產生檔案</small></button>
+          <button data-prompt="請分析我提供的錯誤，找到相關程式碼，直接修正專案檔案，並執行可用的測試確認結果。"><span>⌘</span><strong>修正錯誤</strong><small>修改程式並驗證結果</small></button>
         </div>
       </div>
       <div id="messageList" class="message-list"></div>
@@ -52,16 +53,16 @@
     <footer class="composer-area">
       <div id="imageAttachment" class="image-attachment" hidden><img id="attachedImage" alt="桌面截圖預覽"><button id="removeImage" title="移除截圖">×</button></div>
       <form id="composer" class="composer">
-        <textarea id="prompt" rows="1" placeholder="傳送訊息給 PlumeCoreAI…（Enter 傳送，Shift + Enter 換行）"></textarea>
+        <textarea id="prompt" rows="1" placeholder="描述你要在專案中完成的工作…（Enter 傳送，Shift + Enter 換行）"></textarea>
         <div class="composer-bottom">
           <div class="composer-tools">
             <button id="captureScreen" type="button" title="截取桌面畫面">▣ <span>桌面截圖</span></button>
-            <span class="composer-note">本機模型 · 操作前會詢問授權</span>
+            <span class="composer-note">Codex 式專案代理 · 寫入與命令執行前會詢問授權</span>
           </div>
           <button id="sendButton" class="send-button" type="submit">傳送 <span>↑</span></button>
         </div>
       </form>
-      <div class="privacy-note">你的對話與記憶保存在這台電腦。檔案與電腦操作僅限你授權的範圍。</div>
+      <div class="privacy-note">檔案讀寫與命令執行僅限目前選定的專案資料夾；每次寫入及執行命令前都會要求授權。</div>
     </footer>
   </main>
 </div>
@@ -80,12 +81,12 @@
     <section class="setting-section">
       <h3>電腦操作與權限</h3>
       <label class="check-line"><input id="allowComputerControl" type="checkbox"> 允許 AI 提出電腦與工作區操作</label>
-      <div class="setting-hint">每次截圖、點擊、輸入文字、讀取或寫入檔案，仍會跳出 Windows 授權視窗。此版本不提供任意 PowerShell 或 CMD 執行。</div>
+      <div class="setting-hint">選定資料夾後，AI 可讀取其中的專案檔案；每次寫入、修改檔案、執行開發命令及電腦操作，都會跳出 Windows 授權視窗。</div>
     </section>
     <section class="setting-section">
-      <h3>工作區資料夾</h3>
+      <h3>專案工作區</h3>
       <div class="path-row"><code id="workspacePath"></code><button id="chooseWorkspace" type="button" class="secondary-button">選擇資料夾</button></div>
-      <div class="setting-hint">檔案讀寫工具只允許存取這個資料夾及其子資料夾。</div>
+      <div class="setting-hint">Codex 專案代理只會讀寫這個資料夾及其子資料夾。若要操作另一個專案，請重新選擇資料夾。</div>
     </section>
     <section class="setting-section">
       <h3>記憶與資料</h3>
