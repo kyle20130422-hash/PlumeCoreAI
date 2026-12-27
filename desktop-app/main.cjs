@@ -9,7 +9,7 @@ const {
   resolveWorkspacePath, relativePathForDisplay, listWorkspaceDirectory,
   listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
-const { validateMediaSpec } = require("./media-tools.cjs");
+const { validateMediaSpec, parseMediaTextCommand } = require("./media-tools.cjs");
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
 
@@ -600,7 +600,41 @@ async function runAgent(conversation, userText) {
     const message = result.message || {};
     const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
     if (!calls.length) {
-      const finalText = String(message.content || "").trim() || "模型沒有產生文字答覆。";
+      const rawText = String(message.content || "");
+      let textMediaCommand = null;
+      try {
+        textMediaCommand = parseMediaTextCommand(rawText);
+      } catch (error) {
+        if (rawText.includes("[[PLUME_MEDIA_COMMAND]]") || rawText.includes("[[/PLUME_MEDIA_COMMAND]]")) {
+          messages.push({ role: "assistant", content: rawText });
+          messages.push({
+            role: "user",
+            content: "系統拒絕了你的素材文字指令：" + String(error.message || error) +
+              "。請重新輸出且只使用一個完整的 [[PLUME_MEDIA_COMMAND]] JSON 區塊，tool 僅能是 media_create_image 或 media_create_video；args 必須符合系統提供的元素與動畫規格。不要輸出任何程式碼。"
+          });
+          continue;
+        }
+        throw error;
+      }
+      if (textMediaCommand) {
+        if (textMediaCommand.remainingText) {
+          messages.push({ role: "assistant", content: textMediaCommand.remainingText });
+        }
+        const name = textMediaCommand.tool;
+        emitAgentEvent({ type: "tool", name, status: "awaiting-approval", args: textMediaCommand.args });
+        try {
+          const output = await executeTool(name, textMediaCommand.args, conversation.id);
+          messages.push({ role: "user", content: "素材文字指令執行結果：" + (output.content || "工具已完成。") +
+            "。請根據結果向使用者簡短回報；若工具被拒絕或失敗，不可宣稱素材已建立。" });
+          emitAgentEvent({ type: "tool", name, status: "completed", result: output.content || "已完成。" });
+        } catch (error) {
+          const failure = String(error.message || error);
+          messages.push({ role: "user", content: "素材文字指令執行失敗：" + failure + "。請說明失敗原因，不可宣稱素材已建立。" });
+          emitAgentEvent({ type: "tool", name, status: "failed", result: failure });
+        }
+        continue;
+      }
+      const finalText = rawText.trim() || "模型沒有產生文字答覆。";
       if (isProjectTaskRequest(userText)) {
         if (!toolRecoveryAttempted) {
           toolRecoveryAttempted = true;
