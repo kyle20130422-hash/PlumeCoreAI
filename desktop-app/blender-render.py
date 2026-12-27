@@ -119,9 +119,10 @@ def main():
         shading.type = "SOLID"
         shading.light = "STUDIO"
         shading.color_type = "MATERIAL"
-        shading.show_shadows = True
+        shading.background_type = "WORLD"
+        shading.show_shadows = False
         shading.show_cavity = False
-        shading.show_specular_highlight = True
+        shading.show_specular_highlight = False
     else:
         scene.eevee.taa_render_samples = spec["samples"]
     scene.render.resolution_x = spec["width"]
@@ -141,6 +142,7 @@ def main():
     if background_node:
         background_node.inputs["Color"].default_value = rgba(spec["background"])
         background_node.inputs["Strength"].default_value = 0.45
+    world.color = rgba(spec["background"])[:3]
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = "FFMPEG"
     scene.render.ffmpeg.format = "MPEG4"
