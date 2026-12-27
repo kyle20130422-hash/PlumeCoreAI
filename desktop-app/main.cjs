@@ -148,6 +148,15 @@ function publishTask(taskId) {
   }
 }
 
+function updateLatestTaskForConversation(conversationId, updates) {
+  if (!conversationId) return null;
+  const task = store.tasks.find(item => item.conversationId === String(conversationId) && ["waiting_review", "running"].includes(item.status));
+  if (!task) return null;
+  const updated = updateTask(task.id, updates);
+  publishTask(task.id);
+  return updated;
+}
+
 function emitAgentEvent(payload) {
   const task = store.tasks.find(item => item.id === currentTaskId);
   if (task) {
@@ -829,7 +838,7 @@ async function runAgent(conversation, userText) {
           messages.push({
             role: "user",
             content: "系統拒絕了你的素材文字指令：" + String(error.message || error) +
-              "。請重新輸出且只使用一個完整的 [[PLUME_MEDIA_COMMAND]] JSON 區塊，tool 僅能是 media_create_image 或 media_create_video；args 必須符合系統提供的元素與動畫規格。不要輸出任何程式碼。"
+              "。請重新輸出且只使用一個完整的 [[PLUME_MEDIA_COMMAND]] JSON 區塊，tool 僅能是 media_create_image、media_create_video 或 media_create_3d_video；args 必須符合系統提供的素材規格。不要輸出任何程式碼。"
           });
           continue;
         }
@@ -1008,6 +1017,10 @@ ipcMain.handle("app:accept-change", async (_event, id) => {
   store.pendingChanges.splice(index, 1);
   store.changeHistory.unshift(history);
   store.changeHistory = store.changeHistory.slice(0, 50);
+  const stillPending = store.pendingChanges.some(item => item.status === "pending" && item.conversationId === change.conversationId);
+  updateLatestTaskForConversation(change.conversationId, stillPending
+    ? { status: "waiting_review", phase: "仍有檔案變更等待審查", eventText: "已接受：" + change.path }
+    : { status: "completed", phase: "檔案已套用，尚未執行測試", progress: 100, eventText: "已套用：" + change.path });
   await saveStore();
   emitAgentEvent({ type: "review-change", action: "applied", path: change.path, id: change.id });
   return { accepted: true, history };
@@ -1016,6 +1029,10 @@ ipcMain.handle("app:reject-change", async (_event, id) => {
   const index = store.pendingChanges.findIndex(item => item.id === String(id) && item.status === "pending");
   if (index < 0) throw new Error("找不到這筆待審查變更。");
   const [change] = store.pendingChanges.splice(index, 1);
+  const stillPending = store.pendingChanges.some(item => item.status === "pending" && item.conversationId === change.conversationId);
+  updateLatestTaskForConversation(change.conversationId, stillPending
+    ? { status: "waiting_review", phase: "仍有檔案變更等待審查", eventText: "已拒絕：" + change.path }
+    : { status: "completed", phase: "變更審查已結束", progress: 100, eventText: "已拒絕：" + change.path + "；專案未套用這筆修改。" });
   await saveStore();
   emitAgentEvent({ type: "review-change", action: "rejected", path: change.path, id: change.id });
   return { rejected: true, path: change.path };
