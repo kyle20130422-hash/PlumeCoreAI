@@ -810,6 +810,240 @@ async function executeTool(name, args, conversationId = "") {
   return { content: "不支援的工具：" + name, images: [] };
 }
 
+
+async function getProviderModules() {
+  if (!providerModulesPromise) {
+    providerModulesPromise = Promise.all([
+      import("../server/store.mjs"),
+      import("../server/providers.mjs"),
+      import("../server/catalog.mjs")
+    ]).then(([providerStore, providers, catalog]) => ({ providerStore, providers, catalog }));
+  }
+  return providerModulesPromise;
+}
+
+function publishDiscussion(discussion) {
+  if (!discussion) return;
+  if (activeDiscussionId === discussion.id && currentTaskId) {
+    const task = updateTask(currentTaskId, {
+      phase: discussion.phase || "多 AI 討論中",
+      progress: Math.max(5, Math.min(98, Number(discussion.progress || 0))),
+      eventText: discussion.phase || "多 AI 討論進度更新"
+    });
+    if (task) publishTask(task.id);
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("agent:event", {
+      type: "discussion-update",
+      discussion: publicDiscussion(discussion)
+    });
+  }
+}
+
+async function saveDiscussion(discussion, phase, progress) {
+  discussion.phase = phase || discussion.phase;
+  discussion.progress = Number.isFinite(progress) ? progress : discussion.progress;
+  discussion.updatedAt = new Date().toISOString();
+  await saveStore();
+  publishDiscussion(discussion);
+}
+
+async function callDiscussionParticipant(participant, profile, prompt) {
+  const modules = await getProviderModules();
+  const messages = [
+    {
+      role: "system",
+      content: [
+        "你是 PlumeCoreAI 多 AI 討論室中的一個獨立代理。",
+        "請只根據使用者提供的資訊與本輪可見資料作答，不可假裝讀過專案檔案、網路內容或執行過程式。",
+        "不要聲稱修改了檔案或完成了實作。你的工作是分析、提出方案、審查意見與投票。",
+        "請以繁體中文回答，具體、可驗證，指出假設與風險。"
+      ].join("\n")
+    },
+    { role: "user", content: prompt }
+  ];
+  let answer = "";
+  for await (const chunk of modules.providers.streamChat(profile, messages, participant.model)) {
+    answer += String(chunk || "");
+    if (answer.length > 30000) break;
+  }
+  const result = answer.trim();
+  if (!result) throw new Error("模型沒有回傳文字內容。");
+  return result.slice(0, 30000);
+}
+
+async function runDiscussionThread(discussion, modules) {
+  const profileBySeat = new Map();
+  for (const participant of discussion.participants) {
+    const fullProfile = await modules.providerStore.getProfile(participant.profileId);
+    profileBySeat.set(participant.seatId, fullProfile);
+  }
+
+  const proposals = [];
+  const reviews = [];
+  const totalCalls = discussion.participants.length * 2 + 1;
+  let completedCalls = 0;
+
+  await saveDiscussion(discussion, "第一輪：各 AI 獨立提出方案", 3);
+  for (const participant of discussion.participants) {
+    await saveDiscussion(discussion, participant.seatName + " 正在獨立提出方案", 5 + Math.round(completedCalls / totalCalls * 75));
+    try {
+      const content = await callDiscussionParticipant(
+        participant,
+        profileBySeat.get(participant.seatId),
+        buildProposalPrompt(discussion, participant, store.settings.workspacePath)
+      );
+      const message = appendDiscussionMessage(discussion, {
+        seatId: participant.seatId,
+        seatName: participant.seatName,
+        provider: participant.provider,
+        model: participant.model,
+        round: "proposal",
+        kind: "proposal",
+        content
+      });
+      proposals.push(message);
+    } catch (error) {
+      appendDiscussionMessage(discussion, {
+        seatId: participant.seatId,
+        seatName: participant.seatName,
+        provider: participant.provider,
+        model: participant.model,
+        round: "proposal",
+        kind: "error",
+        content: "提案失敗：" + String(error.message || error)
+      });
+    }
+    completedCalls++;
+    await saveDiscussion(discussion, "獨立提案：" + completedCalls + " / " + totalCalls, 5 + Math.round(completedCalls / totalCalls * 75));
+  }
+
+  if (proposals.length < 2) {
+    discussion.status = "failed";
+    discussion.phase = "成功提出方案的 AI 少於兩個，討論未完成";
+    discussion.decision = "";
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
+  }
+
+  await saveDiscussion(discussion, "第二輪：交叉審查與投票", 40);
+  for (const participant of discussion.participants) {
+    if (!proposals.some(item => item.seatId === participant.seatId)) continue;
+    await saveDiscussion(discussion, participant.seatName + " 正在審查其他方案並投票", 42 + Math.round(completedCalls / totalCalls * 50));
+    try {
+      const content = await callDiscussionParticipant(
+        participant,
+        profileBySeat.get(participant.seatId),
+        buildReviewPrompt(discussion, participant, proposals)
+      );
+      const message = appendDiscussionMessage(discussion, {
+        seatId: participant.seatId,
+        seatName: participant.seatName,
+        provider: participant.provider,
+        model: participant.model,
+        round: "review",
+        kind: "review",
+        content
+      });
+      reviews.push(message);
+    } catch (error) {
+      appendDiscussionMessage(discussion, {
+        seatId: participant.seatId,
+        seatName: participant.seatName,
+        provider: participant.provider,
+        model: participant.model,
+        round: "review",
+        kind: "error",
+        content: "交叉審查失敗：" + String(error.message || error)
+      });
+    }
+    completedCalls++;
+    await saveDiscussion(discussion, "交叉審查與投票：" + completedCalls + " / " + totalCalls, 42 + Math.round(completedCalls / totalCalls * 50));
+  }
+
+  const moderator = discussion.participants.find(item => proposals.some(proposal => proposal.seatId === item.seatId));
+  if (!moderator || !reviews.length) {
+    discussion.status = "partial";
+    discussion.phase = "已保存部分討論紀錄，但無法完成最終決議";
+    discussion.decision = "";
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
+  }
+
+  await saveDiscussion(discussion, "主持代理正在整理最終決議", 94);
+  try {
+    const decision = await callDiscussionParticipant(
+      moderator,
+      profileBySeat.get(moderator.seatId),
+      buildDecisionPrompt(discussion, proposals, reviews)
+    );
+    discussion.decision = decision;
+    appendDiscussionMessage(discussion, {
+      seatId: moderator.seatId,
+      seatName: moderator.seatName + "（主持決議）",
+      provider: moderator.provider,
+      model: moderator.model,
+      round: "decision",
+      kind: "decision",
+      content: decision
+    });
+    discussion.status = "completed";
+    discussion.phase = "討論完成：已產生最終決議";
+  } catch (error) {
+    discussion.status = "partial";
+    discussion.phase = "已完成提案與審查，但主持決議失敗";
+    discussion.decision = "主持代理整理最終決議時失敗：" + String(error.message || error) + "。請查看上方提案與審查紀錄。";
+  }
+  await saveDiscussion(discussion, discussion.phase, 100);
+  return publicDiscussion(discussion);
+}
+
+async function startDiscussionThread(input, source = "user") {
+  if (activeDiscussionId) throw new Error("目前已有一個多 AI 討論正在執行，請等它完成後再開始另一個討論串。");
+  const modules = await getProviderModules();
+  const saved = await modules.providerStore.listProfiles();
+  const profileIds = Array.isArray(input.profileIds) ? input.profileIds : store.settings.discussionParticipantProfileIds;
+  const discussion = createDiscussionRecord({
+    title: input.title || "AI 代理討論",
+    prompt: input.prompt,
+    profileIds
+  }, saved.profiles);
+  store.discussions.unshift(discussion);
+  store.discussions = store.discussions.slice(0, 80);
+  await saveStore();
+  publishDiscussion(discussion);
+
+  const seats = discussion.participants.map(item =>
+    item.seatName + "：" + item.profileLabel + "（" + item.provider + "／" + item.model + "）"
+  ).join("\n");
+  const allowed = await requestApproval(
+    "允許開始多 AI 討論？",
+    "即將啟動「" + discussion.title + "」，共 " + discussion.participants.length + " 個 AI 席位。",
+    "執行方式：每個席位先提出方案，再進行交叉審查與投票，最後由主持代理產生決議。\n預計最多 " +
+      (discussion.participants.length * 2 + 1) + " 次模型呼叫，可能產生 API 費用或消耗本機運算資源。\n\n席位：\n" +
+      seats + "\n\n只有本次討論會使用這些連線；API Key 不會傳給其他席位。"
+  );
+  if (!allowed) {
+    discussion.status = "cancelled";
+    discussion.phase = "使用者拒絕啟動，沒有呼叫任何模型";
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
+  }
+
+  activeDiscussionId = discussion.id;
+  try {
+    return await runDiscussionThread(discussion, modules);
+  } catch (error) {
+    discussion.status = "failed";
+    discussion.phase = "討論執行失敗";
+    discussion.decision = String(error.message || error);
+    await saveDiscussion(discussion, discussion.phase, 100);
+    return publicDiscussion(discussion);
+  } finally {
+    activeDiscussionId = "";
+  }
+}
+
 async function runAgent(conversation, userText) {
   const availableModels = await getModels();
   const selectedModel = availableModels.some(item => item.name === store.settings.model)
