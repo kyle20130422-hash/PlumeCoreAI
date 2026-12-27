@@ -67,8 +67,8 @@ jobs:
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.7.0
-          name: PlumeCoreAI Desktop v0.7.0
+          tag: desktop-v0.7.1
+          name: PlumeCoreAI Desktop v0.7.1
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
 
