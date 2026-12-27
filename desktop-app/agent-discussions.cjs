@@ -69,6 +69,9 @@ function appendDiscussionMessage(discussion, entry) {
     round: String(entry.round || "proposal"),
     kind: String(entry.kind || "message"),
     content,
+    voteTargetId: entry.voteTargetId ? String(entry.voteTargetId) : "",
+    voteTargetLabel: entry.voteTargetLabel ? String(entry.voteTargetLabel) : "",
+    voteParsed: Boolean(entry.voteParsed),
     createdAt: entry.createdAt || new Date().toISOString()
   };
   discussion.messages = [...messages, message].slice(-MAX_MESSAGES);
@@ -97,10 +100,50 @@ function buildReviewPrompt(discussion, participant, proposals) {
     "你現在是 PlumeCoreAI 討論串中的交叉審查代理。",
     "席位：" + participant.seatName + "；角色：" + participant.role + "。",
     "請認真閱讀其他代理的提案，找出可行性、技術正確性、成本、維護性與使用者體驗上的優缺點。不要為了附和而同意，也不要只說空泛好話。",
-    "請提出最值得採用的方案及必要修正，並在最後明確投票：支持哪個席位的方案、支持整合方案，或暫不支持。說明投票理由。",
+    "請提出最值得採用的方案及必要修正，並說明投票理由。最後一行必須嚴格使用以下格式之一，不可省略：最終投票：AI 1（或其他確切席位名稱）；最終投票：整合方案；最終投票：暫不支持。席位名稱必須完全採用上方列出的 AI 1 至 AI N。",
     "使用者需求：\n" + discussion.prompt,
     "其他代理的提案：\n" + (others || "目前沒有其他代理提案。")
   ].join("\n\n");
+}
+
+
+function parseDiscussionVote(content, participants) {
+  const lines = String(content || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const voteLine = [...lines].reverse().find(line => /^(?:最終)?投票\s*[:：]/i.test(line));
+  if (!voteLine) return { parsed: false, targetId: "", label: "" };
+  const raw = voteLine.replace(/^(?:最終)?投票\s*[:：]\s*/i, "").replace(/[。.!！]+$/, "").trim();
+  if (/^(整合方案|整合)$/i.test(raw)) return { parsed: true, targetId: "integration", label: "整合方案" };
+  if (/^(暫不支持|棄權|不支持)$/i.test(raw)) return { parsed: true, targetId: "abstain", label: "暫不支持" };
+  const exact = participants.find(item => item.seatName.toLowerCase() === raw.toLowerCase());
+  if (exact) return { parsed: true, targetId: exact.seatId, label: exact.seatName };
+  const indexMatch = raw.match(/^AI\s*(\d+)$/i);
+  if (indexMatch) {
+    const participant = participants.find(item => item.seatName === "AI " + Number(indexMatch[1]));
+    if (participant) return { parsed: true, targetId: participant.seatId, label: participant.seatName };
+  }
+  return { parsed: false, targetId: "", label: raw.slice(0, 80) };
+}
+
+function buildVoteSummary(messages, participants) {
+  const votes = (Array.isArray(messages) ? messages : []).filter(item => item.round === "review" && item.kind === "review");
+  const counts = new Map();
+  let unparsed = 0;
+  for (const message of votes) {
+    if (!message.voteParsed || !message.voteTargetId) {
+      unparsed++;
+      continue;
+    }
+    const key = message.voteTargetId;
+    const current = counts.get(key) || { targetId: key, label: message.voteTargetLabel || key, count: 0 };
+    current.count++;
+    counts.set(key, current);
+  }
+  return {
+    submitted: votes.length,
+    parsed: votes.length - unparsed,
+    unparsed,
+    counts: [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  };
 }
 
 function buildDecisionPrompt(discussion, proposals, reviews) {
@@ -117,7 +160,8 @@ function buildDecisionPrompt(discussion, proposals, reviews) {
     "此決議是規劃結果，不代表任何檔案已被修改或任何測試已執行。",
     "原始需求：\n" + discussion.prompt,
     "全部提案：\n" + (proposalText || "沒有成功取得提案。"),
-    "全部交叉審查與投票：\n" + (reviewText || "沒有成功取得審查。")
+    "全部交叉審查與投票：\n" + (reviewText || "沒有成功取得審查。"),
+    "機器可辨識的投票統計：\n" + JSON.stringify(buildVoteSummary(reviews, discussion.participants))
   ].join("\n\n");
 }
 
@@ -132,6 +176,7 @@ function publicDiscussion(discussion) {
     progress: discussion.progress,
     participants: discussion.participants.map(item => ({ ...item })),
     messages: discussion.messages.map(item => ({ ...item })),
+    voteSummary: buildVoteSummary(discussion.messages, discussion.participants),
     decision: discussion.decision || "",
     createdAt: discussion.createdAt,
     updatedAt: discussion.updatedAt
@@ -147,6 +192,8 @@ module.exports = {
   appendDiscussionMessage,
   buildProposalPrompt,
   buildReviewPrompt,
+  parseDiscussionVote,
+  buildVoteSummary,
   buildDecisionPrompt,
   publicDiscussion
 };
