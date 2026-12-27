@@ -37,6 +37,7 @@ function validate3DScene(input) {
   const fps = number(input.fps, 24, 24, 30, "fps");
   const frameStart = number(input.frameStart, 1, 1, 1, "frameStart");
   const frameEnd = number(input.frameEnd, 120, 24, 360, "frameEnd");
+  if (frameEnd < frameStart) throw new Error("frameEnd 不能小於 frameStart。");
   if (frameEnd - frameStart + 1 > 360) throw new Error("影片最多只能渲染 360 格。");
 
   const objectTypes = new Set(["cube", "sphere", "ico_sphere", "cylinder", "cone", "torus", "plane", "monkey", "text"]);
