@@ -781,7 +781,7 @@ function render3DEngineStatus() {
   $("#threeDEngineVersion").textContent = engine.installed ? "Blender " + engine.version : "Blender 4.5.18（可選）";
   $("#threeDEngineLocation").textContent = engine.installRoot || "尚未選擇";
   $("#install3DEngine").disabled = Boolean(engine.installed || engine.installing || !engine.installRoot);
-  $("#choose3DEngineLocation").disabled = Boolean(engine.installing);
+  $("#choose3DEngineLocation").disabled = Boolean(engine.installed || engine.installing);
   $("#open3DEngine").disabled = !engine.installed;
   $("#remove3DEngine").disabled = !engine.installed || Boolean(engine.installing);
 }
