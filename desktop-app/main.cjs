@@ -15,9 +15,13 @@ const { validate3DScene } = require("./scene3d-tools.cjs");
 const { BLENDER_VERSION, installBlender, removeBlender } = require("./blender-module.cjs");
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
+const {
+  createDiscussionRecord, appendDiscussionMessage, buildProposalPrompt,
+  buildReviewPrompt, buildDecisionPrompt, publicDiscussion
+} = require("./agent-discussions.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.6.0";
+const APP_VERSION = "0.7.0";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
@@ -26,15 +30,19 @@ const DEFAULT_SETTINGS = {
   allowComputerControl: true,
   rememberChats: true,
   threeDEngineRoot: "",
-  threeDEnginePath: ""
+  threeDEnginePath: "",
+  threeDQuality: "draft",
+  discussionParticipantProfileIds: []
 };
 
 let mainWindow;
-let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [] };
+let store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [] };
 let storeFile = "";
 let lastCaptureSize = null;
 let currentTaskId = "";
 let threeDEngineInstalling = false;
+let activeDiscussionId = "";
+let providerModulesPromise = null;
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function makeId() { return crypto.randomUUID(); }
