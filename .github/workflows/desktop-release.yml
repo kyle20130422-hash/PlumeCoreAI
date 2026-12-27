@@ -30,6 +30,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $files = @(
             "desktop-app/workspace.cjs",
+            "desktop-app/workspace-search.cjs",
             "tests/workspace.test.cjs",
             "desktop-app/change-review.cjs",
             "tests/change-review.test.cjs",
@@ -38,6 +39,10 @@ jobs:
             "desktop-app/media-tools.cjs",
             "desktop-app/media-renderer.js",
             "tests/media-tools.test.cjs",
+            "desktop-app/scene3d-tools.cjs",
+            "tests/scene3d-tools.test.cjs",
+            "desktop-app/blender-module.cjs",
+            "tests/blender-module.test.cjs",
             "desktop-app/main.cjs",
             "desktop-app/preload.cjs",
             "desktop-app/ui/renderer.js"
@@ -55,20 +60,20 @@ jobs:
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.5.0
-          name: PlumeCoreAI Desktop v0.5.0
+          tag: desktop-v0.6.0
+          name: PlumeCoreAI Desktop v0.6.0
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
 
-            新增：專案檔案瀏覽器可預覽 UTF-8 文字、圖片、影片及音訊。AI 可透過受限制的文字畫面指令產生 PNG 圖片及 WebM 動態影片，不需要模型原生具備影像生成能力。
+            新增：任務中心會保存 AI 任務、階段、進度、工具呼叫及操作檔案，並在程式重新啟動時將未完成任務標記為中斷。project_search 可跨檔案搜尋文字、函式及引用位置。
 
-            素材繪製支援文字、矩形、圓形、線條及多邊形；影片支援座標移動、縮放、旋轉、透明度及緩動。圖片畫布最高 2048 × 2048（並受總像素上限限制）；影片最高 1280 × 720、12 秒、30 FPS。
+            新增：3D 影片工坊為可選裝模組。使用者自行選擇安裝資料夾後，才會從 Blender 官方建置伺服器下載 Blender 4.5.18 Windows x64；安裝前先取得 SHA-256、檢查下載檔案完整性與磁碟空間，並檢查 ZIP 路徑後才解壓。Blender 不包含在 PlumeCoreAI 安裝包中，可獨立移除。
 
-            安全：素材只會在 Windows 原生授權後建立於目前選取的專案工作區；拒絕覆寫既有檔案。素材指令不能執行任意程式碼。此版本使用本機 Canvas 繪製，並非照片級擴散模型；影片輸出格式為 WebM。
+            新增：AI 可使用受限制的 3D 場景 JSON 指令建立幾何物件、3D 文字、材質、相機、燈光及關鍵影格動畫，經使用者授權後以 Blender 背景算圖輸出 MP4，並保存可編輯的 .blend 專案。不可執行 AI 產生的 Python 腳本。最高 1920×1080、30 FPS、360 格、80 個物件。
 
-            其他：Codex 式專案代理、逐檔新增／修改／刪除審查、刪除前備份與還原、Ollama 工具呼叫能力測試、逐次授權命令執行、本機聊天紀錄及長期記憶持續提供。
+            延續：PNG／WebM 文字素材工具、向量路徑、圖片／影片／音訊預覽、逐檔審查、備份／還原、本機 Ollama、桌面截圖與操作權限。
 
-            限制：Ollama 與模型權重不包含在安裝檔。Windows 安裝程式未簽章。CI 會先執行程式檢查與完整測試，測試失敗即停止發布。
+            限制：3D 算圖可能大量使用 CPU／GPU 與磁碟空間，使用者需自行選擇是否安裝及何時授權算圖。Ollama 和模型權重仍不包含在安裝檔。Windows 安裝程式未簽章。完整自動測試通過後才會發布。
           artifacts: release/*.exe
           allowUpdates: true
           replacesArtifacts: true
