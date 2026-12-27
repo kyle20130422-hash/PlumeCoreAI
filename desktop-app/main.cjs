@@ -549,7 +549,8 @@ async function executeTool(name, args, conversationId = "") {
     return { content: "使用者目前已在設定中停用電腦操作權限。", images: [] };
   }
 
-  if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});\n  if (name === "media_create_3d_video") return await create3DVideoArtifact(args || {});
+  if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});
+  if (name === "media_create_3d_video") return await create3DVideoArtifact(args || {});
 
   if (name === "computer_capture_screen") {
     const allowed = await requestApproval("允許截取桌面畫面？", "PlumeCoreAI 想查看目前主要螢幕。", "截圖會傳送給目前使用的本機 Ollama 模型，以便它理解畫面。");
@@ -639,11 +640,11 @@ async function executeTool(name, args, conversationId = "") {
     });
     const lines = result.matches.map(match => match.path + ":" + match.line + "  " + match.text);
     return {
-      content: "搜尋：" + result.query + "\\n工作目錄：" + result.path +
-        "\\n已掃描文字檔：" + result.scannedFiles + " 個" +
-        "\\n略過二進位檔：" + result.skippedBinary + " 個" +
-        "\\n結果：\\n" + (lines.join("\\n") || "沒有找到符合的內容。") +
-        (result.truncated ? "\\n（結果已達上限；可縮小搜尋範圍或增加精確的關鍵字。）" : ""),
+      content: "搜尋：" + result.query + "\n工作目錄：" + result.path +
+        "\n已掃描文字檔：" + result.scannedFiles + " 個" +
+        "\n略過二進位檔：" + result.skippedBinary + " 個" +
+        "\n結果：\n" + (lines.join("\n") || "沒有找到符合的內容。") +
+        (result.truncated ? "\n（結果已達上限；可縮小搜尋範圍或增加精確的關鍵字。）" : ""),
       images: []
     };
   }
