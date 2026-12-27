@@ -1,4 +1,5 @@
 const fs = require("node:fs/promises");
+const fsSync = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -12,37 +13,60 @@ function isInside(base, candidate) {
   return relative === "" || (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative));
 }
 
+// Resolve existing path segments to their canonical names, then append missing
+// segments. This handles Windows 8.3 short names without weakening workspace
+// boundary checks for symlinks.
+async function canonicalizePath(input) {
+  let probe = path.resolve(input);
+  const missingSegments = [];
+  while (true) {
+    try {
+      const actual = await fs.realpath(probe);
+      return path.resolve(actual, ...missingSegments.reverse());
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      const parent = path.dirname(probe);
+      if (parent === probe) throw error;
+      missingSegments.unshift(path.basename(probe));
+      probe = parent;
+    }
+  }
+}
+
+function canonicalizePathSync(input) {
+  let probe = path.resolve(input);
+  const missingSegments = [];
+  while (true) {
+    try {
+      const actual = fsSync.realpathSync.native(probe);
+      return path.resolve(actual, ...missingSegments.reverse());
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      const parent = path.dirname(probe);
+      if (parent === probe) return path.resolve(input);
+      missingSegments.unshift(path.basename(probe));
+      probe = parent;
+    }
+  }
+}
+
 async function resolveWorkspacePath(workspaceRoot, requestedPath = ".") {
   if (!workspaceRoot) throw new Error("尚未選擇專案工作區。請先選擇專案資料夾。");
   const base = await fs.realpath(workspaceRoot);
   const raw = String(requestedPath || ".").trim();
   if (raw.includes("\0")) throw new Error("檔案路徑包含無效字元。");
-  const candidate = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(base, raw);
+  const requested = path.isAbsolute(raw) ? raw : path.resolve(base, raw);
+  const candidate = await canonicalizePath(requested);
   if (!isInside(base, candidate)) {
     throw new Error("指定路徑不在已選取的專案工作區內。請在 PlumeCoreAI 選擇包含該路徑的資料夾。");
-  }
-
-  let probe = candidate;
-  while (true) {
-    try {
-      const actual = await fs.realpath(probe);
-      if (!isInside(base, actual)) {
-        throw new Error("這個路徑透過符號連結指向工作區以外的位置，已拒絕存取。");
-      }
-      break;
-    } catch (error) {
-      if (error.message && error.message.includes("符號連結")) throw error;
-      if (error.code !== "ENOENT") throw error;
-      const parent = path.dirname(probe);
-      if (parent === probe) throw error;
-      probe = parent;
-    }
   }
   return candidate;
 }
 
 function relativePathForDisplay(workspaceRoot, absolutePath) {
-  return path.relative(path.resolve(workspaceRoot), path.resolve(absolutePath)) || ".";
+  const base = canonicalizePathSync(workspaceRoot);
+  const candidate = canonicalizePathSync(absolutePath);
+  return path.relative(base, candidate) || ".";
 }
 
 async function listWorkspaceDirectory(workspaceRoot, requestedPath = ".") {
