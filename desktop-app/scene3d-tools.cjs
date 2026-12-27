@@ -34,9 +34,9 @@ function validate3DScene(input) {
   const outputPath = relativeOutputPath(input.path);
   const quality = String(input.quality || "draft");
   const limits = {
-    draft: { width: 854, height: 480, fps: 24, samples: 8, frames: 120, objects: 30 },
-    standard: { width: 1280, height: 720, fps: 24, samples: 16, frames: 240, objects: 60 },
-    high: { width: 1920, height: 1080, fps: 30, samples: 32, frames: 360, objects: 80 }
+    draft: { width: 854, height: 480, fps: 24, samples: 8, frames: 120, objects: 30, threads: 2 },
+    standard: { width: 1280, height: 720, fps: 24, samples: 16, frames: 240, objects: 60, threads: 4 },
+    high: { width: 1920, height: 1080, fps: 30, samples: 32, frames: 360, objects: 80, threads: 8 }
   };
   if (!Object.hasOwn(limits, quality)) throw new Error("3D 畫質必須是 draft、standard 或 high。");
   const limit = limits[quality];
@@ -113,6 +113,7 @@ function validate3DScene(input) {
     quality,
     width, height, fps, frameStart, frameEnd,
     samples: number(input.samples, Math.min(8, limit.samples), 1, limit.samples, "samples"),
+    threads: limit.threads,
     background: color(input.background, "#151c29", "background"),
     camera: {
       location: vector(camera.location, [8, -12, 8], -200, 200, "camera.location"),
