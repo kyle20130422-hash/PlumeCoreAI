@@ -8,7 +8,7 @@
   <title>PlumeCoreAI｜AI 討論式開發工作台</title>
   <link rel="stylesheet" href="./cloud.css">
   <script src="./cloud-config.js"></script>
-  <script type="module" src="./cloud.js?v=20261225-multi-ai-seats-2"></script>
+  <script type="module" src="./cloud.js?v=20261227-local-ollama-bridge-1"></script>
 </head>
 <body>
   <div id="bootScreen" class="boot-screen"><div class="brand-mark">P</div><p>正在啟動 PlumeCoreAI…</p></div>
@@ -68,6 +68,7 @@
         <div class="topbar-title"><div class="eyebrow">PROJECT / DISCUSSION</div><h1 id="activeProjectTitle">選擇或建立專案</h1></div>
         <div class="topbar-right">
           <div class="usage-indicator"><span class="online-dot"></span><span id="usageText">AI 服務載入中</span></div>
+          <div class="local-ollama-control"><span id="localOllamaStatus">本機 Ollama：檢查中</span><select id="localOllamaModel" aria-label="本機 Ollama 模型"><option value="">等待本機執行端</option></select><button id="refreshLocalOllama" class="outline-button" type="button" title="重新偵測本機 Ollama">偵測</button></div>
           <button id="githubSettingsButton" class="outline-button" type="button">GitHub 連線</button>
           <button id="projectSettingsButton" class="outline-button" type="button" disabled>專案設定</button>
           <button id="aiSettingsButton" class="outline-button" type="button">AI 模型設定</button>
