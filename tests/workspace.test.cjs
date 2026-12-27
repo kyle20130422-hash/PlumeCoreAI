@@ -6,6 +6,7 @@ const path = require("node:path");
 const {
   resolveWorkspacePath,
   listWorkspaceTree,
+  listWorkspaceDirectory,
   readWorkspaceFile,
   writeWorkspaceFile,
   editWorkspaceFile,
@@ -67,4 +68,26 @@ test("project tree skips dependency and build folders", async t => {
   await writeWorkspaceFile(root, "dist/bundle.js", "ignored");
   const tree = await listWorkspaceTree(root);
   assert.deepEqual(tree.entries, ["src/", "src/main.js"]);
+});
+
+
+test("returns structured file browser entries with relative paths and sizes", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "src/main.js", "console.log('ok');");
+  await writeWorkspaceFile(root, "README.md", "hello");
+  const listing = await listWorkspaceDirectory(root, ".");
+  assert.equal(listing.path, ".");
+  assert.equal(listing.total, 2);
+  assert.deepEqual(listing.items.map(item => item.type), ["directory", "file"]);
+  assert.equal(listing.items[0].path, "src");
+  assert.equal(listing.items[1].path, "README.md");
+  assert.equal(listing.items[1].size, 5);
+});
+
+test("lists a nested folder using slash-separated workspace paths", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "src/nested/app.js", "app");
+  const listing = await listWorkspaceDirectory(root, "src/nested");
+  assert.equal(listing.path, "src/nested");
+  assert.equal(listing.items[0].path, "src/nested/app.js");
 });
