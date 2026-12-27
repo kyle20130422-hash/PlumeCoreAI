@@ -16,6 +16,7 @@
     <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
     <button class="nav-item" id="navTasks"><span class="nav-glyph">▥</span> 任務中心 <span id="taskCount" class="count">0</span></button>
     <button class="nav-item" id="navDiscussions"><span class="nav-glyph">◎</span> AI 討論室 <span id="discussionCount" class="count">0</span></button>
+    <button class="nav-item" id="navProjectNotebook"><span class="nav-glyph">▧</span> 專案筆記本</button>
     <button class="nav-item" id="nav3DStudio"><span class="nav-glyph">◇</span> 3D 影片工坊</button>
     <button class="nav-item" id="navFiles"><span class="nav-glyph">▣</span> 專案檔案</button>
     <button class="nav-item" id="navReview"><span class="nav-glyph">▤</span> 變更審查 <span id="reviewCount" class="count">0</span></button>
@@ -192,6 +193,16 @@
   </div>
 </dialog>
 
+
+<dialog id="projectNotebookDialog" class="dialog project-notebook-dialog">
+  <div class="dialog-head"><div><div class="eyebrow">SHARED PROJECT KNOWLEDGE</div><h2>專案筆記本</h2><small id="projectNotebookPath" class="setting-hint"></small></div><button id="closeProjectNotebook" class="close-button" type="button">×</button></div>
+  <div class="dialog-body">
+    <p class="setting-hint">這份筆記只屬於目前選取的專案。所有 AI 討論席位都能閱讀；AI 只會自動保存它判斷具有長期價值的專案事實、決策與限制。你可以隨時編輯或刪除。</p>
+    <label class="discussion-form-label">新增或整理筆記<textarea id="projectNotebookInput" rows="3" maxlength="2000" placeholder="例如：專案使用 Godot 4.8；角色控制採用狀態機，不要改成物理剛體控制。"></textarea></label>
+    <div class="notebook-compose-actions"><small id="projectNotebookCount">0 則筆記</small><button id="addProjectNotebookEntry" class="primary-button" type="button">保存筆記</button></div>
+    <div id="projectNotebookEntries" class="project-notebook-entries"></div>
+  </div>
+</dialog>
 
 <dialog id="discussionDialog" class="dialog discussion-dialog">
   <div class="dialog-head"><div><div class="eyebrow">MULTI-AGENT WORKROOM</div><h2>AI 討論室</h2></div><div class="browser-head-actions">
