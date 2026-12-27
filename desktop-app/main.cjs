@@ -64,10 +64,11 @@ async function loadStore() {
       memories: Array.isArray(parsed.memories) ? parsed.memories : [],
       pendingChanges: Array.isArray(parsed.pendingChanges) ? parsed.pendingChanges : [],
       changeHistory: Array.isArray(parsed.changeHistory) ? parsed.changeHistory : [],
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 60) : []
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 60) : [],
+      discussions: Array.isArray(parsed.discussions) ? parsed.discussions.slice(0, 80) : []
     };
   } catch {
-    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [] };
+    store = { settings: { ...DEFAULT_SETTINGS }, conversations: [], memories: [], pendingChanges: [], changeHistory: [], tasks: [], discussions: [] };
     await saveStore();
   }
   store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
@@ -79,6 +80,16 @@ async function loadStore() {
     }
   }
   store.tasks = store.tasks.slice(0, 60);
+  store.discussions = Array.isArray(store.discussions) ? store.discussions.slice(0, 80) : [];
+  for (const discussion of store.discussions) {
+    if (discussion.status === "running") {
+      discussion.status = "interrupted";
+      discussion.phase = "程式重新啟動時討論尚未完成";
+      discussion.updatedAt = new Date().toISOString();
+    }
+  }
+  store.settings.discussionParticipantProfileIds = Array.isArray(store.settings.discussionParticipantProfileIds)
+    ? store.settings.discussionParticipantProfileIds.slice(0, 10).map(String) : [];
   await fs.mkdir(store.settings.workspacePath, { recursive: true }).catch(() => {});
 }
 
