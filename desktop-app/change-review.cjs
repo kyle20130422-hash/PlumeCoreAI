@@ -25,16 +25,20 @@ async function readSnapshot(workspaceRoot, requestedPath) {
   return { fullPath, relativePath: relativePathForDisplay(workspaceRoot, fullPath), exists: true, content, hash: hashText(content) };
 }
 
+function findPendingIndex(pendingChanges, workspaceRoot, relativePath) {
+  const root = path.resolve(workspaceRoot);
+  return pendingChanges.findIndex(item =>
+    item.status === "pending" &&
+    path.resolve(item.workspaceRoot) === root &&
+    path.normalize(item.path) === path.normalize(relativePath)
+  );
+}
+
 async function stageWorkspaceChange(workspaceRoot, pendingChanges, requestedPath, afterContent, metadata = {}) {
   const content = String(afterContent ?? "");
   if (content.length > 150000) throw new Error("檔案內容超出 150,000 字元上限。");
   const snapshot = await readSnapshot(workspaceRoot, requestedPath);
-  const root = path.resolve(workspaceRoot);
-  const existingIndex = pendingChanges.findIndex(item =>
-    item.status === "pending" &&
-    path.resolve(item.workspaceRoot) === root &&
-    path.normalize(item.path) === path.normalize(snapshot.relativePath)
-  );
+  const existingIndex = findPendingIndex(pendingChanges, workspaceRoot, snapshot.relativePath);
 
   let beforeContent = snapshot.content;
   let beforeHash = snapshot.hash;
@@ -59,7 +63,7 @@ async function stageWorkspaceChange(workspaceRoot, pendingChanges, requestedPath
 
   const change = {
     id,
-    workspaceRoot: root,
+    workspaceRoot: path.resolve(workspaceRoot),
     path: snapshot.relativePath,
     beforeContent,
     afterContent: content,
@@ -75,6 +79,54 @@ async function stageWorkspaceChange(workspaceRoot, pendingChanges, requestedPath
   if (existingIndex >= 0) pendingChanges[existingIndex] = change;
   else pendingChanges.unshift(change);
 
+  return { change, removedAsNoop: false, path: snapshot.relativePath };
+}
+
+async function stageWorkspaceDeletion(workspaceRoot, pendingChanges, requestedPath, metadata = {}) {
+  const snapshot = await readSnapshot(workspaceRoot, requestedPath);
+  const existingIndex = findPendingIndex(pendingChanges, workspaceRoot, snapshot.relativePath);
+  let beforeContent = snapshot.content;
+  let beforeHash = snapshot.hash;
+  let createdAt = new Date().toISOString();
+  let id = crypto.randomUUID();
+
+  if (existingIndex >= 0) {
+    const previous = pendingChanges[existingIndex];
+    if (previous.baseHash !== snapshot.hash) {
+      throw new Error("檔案在待審查期間已被其他程式修改。為避免刪除新內容，這筆刪除草稿無法建立；請重新讀取檔案。");
+    }
+    beforeContent = previous.beforeContent;
+    beforeHash = previous.baseHash;
+    createdAt = previous.createdAt;
+    id = previous.id;
+  }
+
+  if (beforeContent === null) {
+    if (existingIndex >= 0) pendingChanges.splice(existingIndex, 1);
+    return {
+      change: null,
+      removedAsNoop: true,
+      path: snapshot.relativePath,
+      message: "這個檔案原本不存在；已取消尚未套用的新增草稿。"
+    };
+  }
+
+  const change = {
+    id,
+    workspaceRoot: path.resolve(workspaceRoot),
+    path: snapshot.relativePath,
+    beforeContent,
+    afterContent: null,
+    baseHash: beforeHash,
+    afterHash: null,
+    action: "deleted",
+    status: "pending",
+    conversationId: String(metadata.conversationId || ""),
+    createdAt,
+    updatedAt: new Date().toISOString()
+  };
+  if (existingIndex >= 0) pendingChanges[existingIndex] = change;
+  else pendingChanges.unshift(change);
   return { change, removedAsNoop: false, path: snapshot.relativePath };
 }
 
@@ -95,7 +147,13 @@ async function applyWorkspaceChange(change, backupDirectory) {
     await fs.writeFile(backupPath, change.beforeContent, { encoding: "utf8", flag: "wx" });
   }
 
-  const result = await writeWorkspaceFile(change.workspaceRoot, change.path, change.afterContent);
+  if (change.action === "deleted") {
+    if (!snapshot.exists) throw new Error("要刪除的檔案已不存在，沒有套用變更。");
+    await fs.unlink(snapshot.fullPath);
+  } else {
+    await writeWorkspaceFile(change.workspaceRoot, change.path, change.afterContent);
+  }
+
   return {
     id: change.id,
     workspaceRoot: change.workspaceRoot,
@@ -105,7 +163,6 @@ async function applyWorkspaceChange(change, backupDirectory) {
     backupPath,
     action: change.action,
     appliedAt: new Date().toISOString(),
-    bytes: result.bytes,
     revertedAt: null
   };
 }
@@ -118,6 +175,7 @@ async function revertWorkspaceChange(historyEntry) {
   }
 
   if (historyEntry.beforeHash === null) {
+    if (!snapshot.exists) throw new Error("要還原的新檔案已不存在，沒有執行任何操作。");
     await fs.unlink(snapshot.fullPath);
     return { path: historyEntry.path, deletedCreatedFile: true };
   }
@@ -133,6 +191,7 @@ module.exports = {
   hashText,
   readSnapshot,
   stageWorkspaceChange,
+  stageWorkspaceDeletion,
   applyWorkspaceChange,
   revertWorkspaceChange
 };
