@@ -14,6 +14,7 @@
     <button id="newChat" class="new-chat"><span>＋</span> 新對話</button>
     <div class="nav-label">工作區</div>
     <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
+    <button class="nav-item" id="navReview"><span class="nav-glyph">▤</span> 變更審查 <span id="reviewCount" class="count">0</span></button>
     <button class="nav-item" id="navMemory"><span class="nav-glyph">◈</span> 長期記憶 <span id="memoryCount" class="count">0</span></button>
     <div class="history-heading"><span>最近對話</span><button id="refreshChats" title="重新整理">↻</button></div>
     <div id="conversationList" class="conversation-list"></div>
@@ -39,7 +40,7 @@
         <div class="welcome-mark">P</div>
         <div class="welcome-kicker">PLUMECOREAI · LOCAL INTELLIGENCE</div>
         <h2>要在這個專案完成什麼？</h2>
-        <p>選定專案資料夾後，我會先閱讀程式結構，再直接建立或修改檔案，並在允許時執行測試。</p>
+        <p>選定專案資料夾後，我會先閱讀程式結構、提出檔案變更草稿；你檢查差異並接受後，才會套用到專案。</p>
         <div class="suggestions">
           <button data-prompt="請先檢查目前專案的結構、技術和重要設定檔，閱讀必要文件後告訴我目前專案狀態，不要修改檔案。"><span>⌕</span><strong>理解專案</strong><small>分析資料夾與技術架構</small></button>
           <button data-prompt="請先檢查目前專案，再依照我的需求直接新增功能、建立必要檔案並整合到現有程式，不要只在聊天中貼程式碼。"><span>＋</span><strong>建立功能</strong><small>直接在工作區產生檔案</small></button>
@@ -57,12 +58,12 @@
         <div class="composer-bottom">
           <div class="composer-tools">
             <button id="captureScreen" type="button" title="截取桌面畫面">▣ <span>桌面截圖</span></button>
-            <span class="composer-note">Codex 式專案代理 · 寫入與命令執行前會詢問授權</span>
+            <span class="composer-note">Codex 式專案代理 · 檔案先審查，接受後才套用</span>
           </div>
           <button id="sendButton" class="send-button" type="submit">傳送 <span>↑</span></button>
         </div>
       </form>
-      <div class="privacy-note">檔案讀寫與命令執行僅限目前選定的專案資料夾；每次寫入及執行命令前都會要求授權。</div>
+      <div class="privacy-note">檔案操作僅限專案工作區；AI 提出的變更不會直接寫入，接受前會先顯示差異並建立備份。</div>
     </footer>
   </main>
 </div>
@@ -84,7 +85,7 @@
     <section class="setting-section">
       <h3>電腦操作與權限</h3>
       <label class="check-line"><input id="allowComputerControl" type="checkbox"> 允許 AI 提出電腦與工作區操作</label>
-      <div class="setting-hint">選定資料夾後，AI 可讀取其中的專案檔案；每次寫入、修改檔案、執行開發命令及電腦操作，都會跳出 Windows 授權視窗。</div>
+      <div class="setting-hint">選定資料夾後，AI 可讀取並提出檔案變更草稿；你在「變更審查」接受單一檔案時，會顯示完整路徑並跳出 Windows 確認視窗，套用前會備份原檔。執行開發命令及電腦操作仍須逐次授權。</div>
     </section>
     <section class="setting-section">
       <h3>專案工作區</h3>
@@ -107,6 +108,23 @@
     <p class="memory-intro">這些內容會在新對話中提供給本機 AI 參考。你可以自行新增或刪除；AI 想保存新記憶時，也會先詢問你。</p>
     <div class="memory-add"><textarea id="memoryInput" rows="2" placeholder="例如：我偏好使用繁體中文，專案程式碼請直接更新到 GitHub。"></textarea><button id="addMemory" class="primary-button" type="button">＋ 保存記憶</button></div>
     <div id="memoryList" class="memory-list"></div>
+  </div>
+</dialog>
+
+<dialog id="reviewDialog" class="dialog review-dialog">
+  <div class="dialog-head">
+    <div><div class="eyebrow">PROJECT CHANGES</div><h2>變更審查</h2></div>
+    <button id="closeReview" class="close-button" type="button">×</button>
+  </div>
+  <div class="dialog-body review-body">
+    <section class="review-section">
+      <div class="review-section-heading"><div><h3>待審查檔案</h3><p>AI 只會提出草稿；接受後才會寫入專案。</p></div><strong id="pendingReviewCount">0</strong></div>
+      <div id="pendingReviewList" class="review-list"></div>
+    </section>
+    <section class="review-section">
+      <div class="review-section-heading"><div><h3>最近已套用的修改</h3><p>原始內容已備份；還原前會檢查檔案是否再次變動。</p></div></div>
+      <div id="changeHistoryList" class="review-list"></div>
+    </section>
   </div>
 </dialog>
 <div id="toast" class="toast" hidden></div>
