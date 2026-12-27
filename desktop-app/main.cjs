@@ -102,11 +102,27 @@ function recentMemoryContext(prompt) {
   return scored.slice(0, 12).map(x => "- " + x.memory.content);
 }
 
-function workspacePath(relativePath) {
-  const base = path.resolve(store.settings.workspacePath);
+async function checkedWorkspacePath(relativePath) {
+  const base = await fs.realpath(store.settings.workspacePath);
   const candidate = path.resolve(base, String(relativePath || "."));
   if (candidate !== base && !candidate.startsWith(base + path.sep)) {
     throw new Error("檔案路徑超出目前工作區。請先在設定中選擇工作區資料夾。");
+  }
+  let probe = candidate;
+  while (true) {
+    try {
+      const actual = await fs.realpath(probe);
+      if (actual !== base && !actual.startsWith(base + path.sep)) {
+        throw new Error("這個路徑透過符號連結指向工作區以外的位置，已拒絕存取。");
+      }
+      break;
+    } catch (error) {
+      if (error.message.includes("符號連結")) throw error;
+      if (error.code !== "ENOENT") throw error;
+      const parent = path.dirname(probe);
+      if (parent === probe) throw error;
+      probe = parent;
+    }
   }
   return candidate;
 }
@@ -244,7 +260,7 @@ async function executeTool(name, args) {
   }
 
   if (name === "file_list") {
-    const folder = workspacePath(args.path || ".");
+    const folder = await checkedWorkspacePath(args.path || ".");
     const allowed = await requestApproval("允許列出工作區檔案？", "PlumeCoreAI 想檢視資料夾：" + String(args.path || "."));
     if (!allowed) return { content: "使用者拒絕列出檔案。", images: [] };
     const entries = await fs.readdir(folder, { withFileTypes: true });
@@ -260,7 +276,7 @@ async function executeTool(name, args) {
   if (name === "file_read") {
     const relative = String(args.path || "");
     if (!relative || path.isAbsolute(relative)) return { content: "請使用工作區內的相對路徑。", images: [] };
-    const full = workspacePath(relative);
+    const full = await checkedWorkspacePath(relative);
     const info = await fs.stat(full);
     if (!info.isFile()) return { content: "指定路徑不是檔案。", images: [] };
     if (info.size > 300000) return { content: "檔案超過 300 KB，請先縮小範圍或拆分檔案。", images: [] };
