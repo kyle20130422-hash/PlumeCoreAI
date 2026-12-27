@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlumeCoreAI 本機執行端</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,"Microsoft JhengHei",sans-serif;background:#10151c;color:#e8edf4}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 0%,#1c2a3b,transparent 35%),#10151c}
+main{width:min(900px,calc(100% - 32px));margin:50px auto;padding:28px;border:1px solid #2b394a;border-radius:18px;background:#151d27;box-shadow:0 22px 80px #0005}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #2b394a;padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:12px;background:#4c7dff;display:grid;place-items:center;font-weight:800;font-size:22px}
+h1{font-size:20px;margin:0 0 4px}small,.muted{color:#9cabbc}.status{display:flex;align-items:center;gap:8px;font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:#d38b36}.dot.on{background:#39c88b}
+section{padding:22px 0;border-bottom:1px solid #2b394a}label{display:block;font-size:13px;color:#aebccd;margin:0 0 8px}
+select,textarea{width:100%;background:#0f151d;color:#e8edf4;border:1px solid #344355;border-radius:10px;padding:12px;font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{background:#4c7dff;border:0;color:white;padding:11px 16px;border-radius:9px;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.secondary{background:#263548}.danger{background:#713d46}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}.row>div{flex:1;min-width:220px}
+#answer{white-space:pre-wrap;line-height:1.7;background:#0e141b;padding:16px;border-radius:10px;min-height:80px;margin-top:14px}
+#log{color:#aebccd;font-size:13px;min-height:20px;margin-top:10px}
+footer{display:flex;justify-content:space-between;gap:10px;align-items:center;padding-top:18px;font-size:12px;color:#8292a5}
+@media(max-width:600px){main{margin:16px auto;padding:18px}header{align-items:flex-start;flex-direction:column}footer{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><div class="mark">P</div><div><h1>PlumeCoreAI 本機執行端</h1><small>LOCAL OLLAMA BRIDGE · 0.1.0</small></div></div>
+  <div class="status"><i id="dot" class="dot"></i><span id="connection">正在檢查 Ollama…</span></div>
+</header>
+<section>
+  <div class="row">
+    <div><label for="model">本機模型</label><select id="model"><option>正在讀取模型…</option></select></div>
+    <button id="refresh" class="secondary" type="button">重新偵測</button>
+  </div>
+  <p id="ollamaInfo" class="muted">執行端只會連線至本機的 Ollama（127.0.0.1:11434）。</p>
+</section>
+<section>
+  <label for="prompt">測試對話</label>
+  <textarea id="prompt" placeholder="輸入一段文字，測試本機 Ollama 是否能正常回答…">請用繁體中文簡短介紹你自己。</textarea>
+  <div class="row" style="margin-top:12px"><span id="log"></span><button id="send" type="button">送出測試</button></div>
+  <div id="answer" class="muted">本機模型的回覆會顯示在這裡。</div>
+</section>
+<footer><span>安全設計：僅監聽本機位址；此版本不提供檔案操作或系統指令執行。</span><button id="stop" class="danger" type="button">停止執行端</button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function refresh(){
+  $("refresh").disabled=true;$("connection").textContent="正在檢查…";$("dot").className="dot";
+  try{
+    const r=await fetch("/api/health",{cache:"no-store"}),d=await r.json();
+    if(!d.available)throw new Error(d.error||"Ollama 尚未啟動。");
+    $("dot").className="dot on";$("connection").textContent="Ollama 已連線";
+    $("ollamaInfo").textContent="Ollama "+(d.version||"已連線")+" · "+d.models.length+" 個已安裝模型";
+    const old=$("model").value;$("model").replaceChildren();
+    d.models.forEach(m=>{const o=document.createElement("option");o.value=m.name;o.textContent=m.name;$("model").append(o)});
+    if(old&&d.models.some(m=>m.name===old))$("model").value=old;
+    if(!d.models.length)throw new Error("Ollama 已啟動，但尚未下載任何模型。");
+  }catch(e){
+    $("dot").className="dot";$("connection").textContent="Ollama 未連線";
+    $("ollamaInfo").textContent=e.message;$("model").replaceChildren(new Option("找不到模型",""));
+  }finally{$("refresh").disabled=false}
+}
+async function chat(){
+  const prompt=$("prompt").value.trim();if(!prompt)return;
+  $("send").disabled=true;$("log").textContent="本機模型正在思考…";$("answer").textContent="";
+  try{
+    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:$("model").value,messages:[{role:"user",content:prompt}]})});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||"本機模型呼叫失敗。");
+    $("answer").textContent=d.answer;$("log").textContent="完成 · "+d.model+(d.evalCount?" · "+d.evalCount+" tokens":"");
+  }catch(e){$("log").textContent=e.message}
+  finally{$("send").disabled=false}
+}
+$("refresh").addEventListener("click",refresh);$("send").addEventListener("click",chat);
+$("stop").addEventListener("click",async()=>{if(!confirm("確定要停止 PlumeCoreAI 本機執行端？"))return;await fetch("/api/stop",{method:"POST"}).catch(()=>{});$("connection").textContent="已停止，關閉此頁即可。"});
+refresh();
+</script>
+</body>
+</html>
