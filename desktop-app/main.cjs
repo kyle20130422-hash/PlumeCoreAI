@@ -1185,6 +1185,7 @@ ipcMain.handle("app:install-3d-engine", async () => {
     throw error;
   } finally {
     threeDEngineInstalling = false;
+    emitAgentEvent({ type: "engine-install-status", status: await get3DEngineStatus() });
   }
 });
 ipcMain.handle("app:remove-3d-engine", async () => {
