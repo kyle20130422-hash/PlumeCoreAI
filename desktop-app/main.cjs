@@ -381,6 +381,7 @@ async function create3DVideoArtifact(args) {
 const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "project_tree", description: "掃描目前選定專案的檔案結構，略過 .git、node_modules、dist、build 等大型產物資料夾。程式開發任務開始時先使用。", parameters: { type: "object", properties: {}, required: [] } } },
   { type: "function", function: { name: "file_list", description: "列出專案工作區指定資料夾中的檔案與子資料夾。可使用相對路徑或工作區內的絕對路徑。", parameters: { type: "object", properties: { path: { type: "string" } }, required: [] } } },
+  { type: "function", function: { name: "project_search", description: "在目前專案工作區跨檔案搜尋程式碼或文字。會略過 node_modules、.git、建置資料夾與二進位檔，回傳檔案路徑、行號和短片段。請在不知道定義位置或要追蹤引用時使用。", parameters: { type: "object", properties: { query: { type: "string", maxLength: 200 }, path: { type: "string" }, caseSensitive: { type: "boolean" }, maxMatches: { type: "integer", minimum: 1, maximum: 200 } }, required: ["query"] } } },
   { type: "function", function: { name: "file_read", description: "讀取目前專案工作區內的 UTF-8 文字檔。只能讀取已選定工作區範圍內的檔案。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "file_write", description: "提出建立新檔案或覆寫檔案的變更草稿。草稿會出現在使用者的變更審查面板；在使用者接受前，絕對不可說檔案已寫入。path 使用相對於專案根目錄的路徑，例如 src/main.js。", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string", maxLength: 150000 } }, required: ["path", "content"] } } },
   { type: "function", function: { name: "file_edit", description: "對既有文字檔提出精確片段替換草稿。預設搜尋內容必須只出現一次；replaceAll=true 才會全部替換。修改只會加入變更審查面板，在使用者接受前不會寫入實際檔案。", parameters: { type: "object", properties: { path: { type: "string" }, search: { type: "string", maxLength: 30000 }, replace: { type: "string", maxLength: 30000 }, replaceAll: { type: "boolean" } }, required: ["path", "search", "replace"] } } },
@@ -412,6 +413,25 @@ const TOOL_DEFINITIONS = [
       delay: { type: "number" }, duration: { type: "number" }, easing: { type: "string", enum: ["linear", "ease-in", "ease-out", "ease-in-out"] }
     } }
   }, required: ["type"] } } }, required: ["path", "width", "height", "elements"] } } },
+  { type: "function", function: { name: "media_create_3d_video", description: "呼叫已選擇安裝的 Blender 模組，依照 3D 場景 JSON 產生 MP4 影片與 .blend 專案。只支援 cube、sphere、ico_sphere、cylinder、cone、torus、plane、monkey、text 物件；透過 keyframes 設定動畫。不接受 Python 腳本或外部指令。若 3D 模組尚未安裝，請請使用者到 3D 影片工坊自願安裝。製作前會跳出原生授權視窗。", parameters: { type: "object", properties: {
+    path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, fps: { type: "integer" },
+    frameStart: { type: "integer" }, frameEnd: { type: "integer" }, samples: { type: "integer" }, background: { type: "string" },
+    camera: { type: "object", properties: { location: { type: "array", items: { type: "number" } }, target: { type: "array", items: { type: "number" } }, lens: { type: "number" } } },
+    lights: { type: "array", maxItems: 8, items: { type: "object", properties: {
+      type: { type: "string", enum: ["AREA", "POINT", "SUN"] }, location: { type: "array", items: { type: "number" } },
+      rotation: { type: "array", items: { type: "number" } }, color: { type: "string" }, power: { type: "number" }, size: { type: "number" }
+    } } },
+    objects: { type: "array", minItems: 1, maxItems: 80, items: { type: "object", properties: {
+      name: { type: "string" }, type: { type: "string", enum: ["cube", "sphere", "ico_sphere", "cylinder", "cone", "torus", "plane", "monkey", "text"] },
+      text: { type: "string" }, location: { type: "array", items: { type: "number" } },
+      rotation: { type: "array", items: { type: "number" } }, scale: { type: "array", items: { type: "number" } }, bevel: { type: "number" },
+      material: { type: "object", properties: { color: { type: "string" }, metallic: { type: "number" }, roughness: { type: "number" }, emission: { type: "number" } } },
+      keyframes: { type: "array", maxItems: 12, items: { type: "object", properties: {
+        frame: { type: "integer" }, location: { type: "array", items: { type: "number" } },
+        rotation: { type: "array", items: { type: "number" } }, scale: { type: "array", items: { type: "number" } }
+      }, required: ["frame"] } }
+    }, required: ["type"] } }
+  }, required: ["path", "objects"] } } },
   { type: "function", function: { name: "file_delete", description: "提出刪除工作區內檔案的草稿。檔案不會立即刪除；使用者必須在變更審查面板查看、接受並授權後才會刪除。刪除前程式會備份原檔，之後可還原。只能刪除檔案，不能刪除資料夾。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "project_run_command", description: "在專案工作區執行開發、建置或測試命令。只允許 node、npm、npx、python、py、git、dotnet、cargo、go、pytest。每次執行都會顯示完整命令與工作目錄並要求授權；不得使用 shell 語法、管線或串接命令。", parameters: { type: "object", properties: { program: { type: "string", enum: ["node", "npm", "npx", "python", "py", "git", "dotnet", "cargo", "go", "pytest"] }, args: { type: "array", items: { type: "string", maxLength: 1000 }, maxItems: 24 }, cwd: { type: "string" } }, required: ["program", "args"] } } },
   { type: "function", function: { name: "computer_capture_screen", description: "取得目前主要螢幕截圖，用於查看桌面狀態。呼叫前必須先取得使用者授權。", parameters: { type: "object", properties: {}, required: [] } } },
@@ -584,6 +604,23 @@ async function executeTool(name, args, conversationId = "") {
     return { content: "資料夾：" + listing.path + "\n" + (listing.entries.join("\n") || "資料夾是空的。") + (listing.truncated ? "\n（只顯示前 250 個項目。）" : ""), images: [] };
   }
 
+  if (name === "project_search") {
+    const result = await searchWorkspaceFiles(store.settings.workspacePath, args.query, {
+      path: args.path || ".",
+      caseSensitive: args.caseSensitive === true,
+      maxMatches: args.maxMatches || 80
+    });
+    const lines = result.matches.map(match => match.path + ":" + match.line + "  " + match.text);
+    return {
+      content: "搜尋：" + result.query + "\\n工作目錄：" + result.path +
+        "\\n已掃描文字檔：" + result.scannedFiles + " 個" +
+        "\\n略過二進位檔：" + result.skippedBinary + " 個" +
+        "\\n結果：\\n" + (lines.join("\\n") || "沒有找到符合的內容。") +
+        (result.truncated ? "\\n（結果已達上限；可縮小搜尋範圍或增加精確的關鍵字。）" : ""),
+      images: []
+    };
+  }
+
   if (name === "file_read") {
     const target = await resolveWorkspacePath(store.settings.workspacePath, args.path);
     const relative = relativePathForDisplay(store.settings.workspacePath, target);
@@ -726,6 +763,8 @@ async function runAgent(conversation, userText) {
     "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon、path；向量路徑只允許 M/L/H/V/C/Q/Z 命令，不可產生或執行任意腳本。",
     "文字指令相容模式：如果你沒有成功呼叫工具函式，仍須製作素材時，請輸出一個且僅一個文字指令區塊：先輸出 [[PLUME_MEDIA_COMMAND]]，下一段放置 JSON 物件，格式為 {\"tool\":\"media_create_image\",\"args\":{...}} 或將 tool 設為 media_create_video，最後輸出 [[/PLUME_MEDIA_COMMAND]]。區塊外可保留簡短說明。主程式只接受這兩個素材工具，會再次驗證路徑、尺寸、顏色、元素與動畫參數，並跳出 Windows 原生授權視窗。禁止在指令區塊內放入 JavaScript、HTML、PowerShell、CMD、shell 命令或其他工具名稱。",
     "媒體指令規則：先規劃構圖、背景、配色與最多 80 個畫面元素；位置以左上角為原點，單位為像素；fill/stroke 使用 #RRGGBB 色碼。圖片尺寸最多 2048 × 2048；影片最多 1280 × 720、12 秒、30 FPS。影片用 motion.from/motion.to 描述座標、縮放、旋轉、不透明度，並可設定 easing。請將檔案放在工作區內，例如 generated/poster.png 或 generated/intro.webm。",
+    "3D 影片製作：使用 media_create_3d_video 以 Blender 製作真正的 3D 場景與 MP4 動畫。模型只輸出 JSON 物件，不要產生 Python。物件支援 cube、sphere、ico_sphere、cylinder、cone、torus、plane、monkey、text；每個物件可設定位置、旋轉、縮放、材質顏色、金屬度、粗糙度及 keyframes。可以設定相機、燈光、背景和輸出解析度。最多 80 個物件、8 盞燈、360 格、1920×1080、30 FPS。必須將 3D 工坊模組已安裝作為前置條件；如果尚未安裝，先告訴使用者到「3D 影片工坊」自行選擇安裝，不可自行下載或安裝。輸出 MP4 及同名 .blend 專案。",
+    "跨檔案理解：當你需要尋找某個函式、類別、變數、設定值或找出多處引用時，先使用 project_search，取得檔案路徑與行號後再用 file_read 閱讀必要上下文；不要只憑檔名猜測。",
     "媒體工具成功會在取得 Windows 原生授權後直接建立新檔，不進入文字差異審查；它會拒絕覆寫任何已存在的檔案。只有工具回報成功後才能宣稱素材已完成，並告知使用者到「專案檔案」預覽。這套工具產生的是 Canvas 繪製式圖像與動態圖形，不是照片級擴散模型；若使用者要求寫實照片，必須說明目前限制，不可偽稱已生成。",
     "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write、file_edit 或 file_delete 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
     "重要：只要使用者要求建立、生成、修改或修復專案內容，就必須呼叫專案工具實際工作；不能只輸出程式碼、假稱已完成，或只描述打算怎麼做。即使只新增一個檔案，也必須使用 file_write 將完整內容提出為待審查草稿。",
