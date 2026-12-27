@@ -40,3 +40,24 @@ test("validates animated WebM settings and motion ranges", () => {
   assert.throws(() => validateMediaSpec("video", { path: "a.webm", duration: 30, elements: [] }), /duration/);
   assert.throws(() => validateMediaSpec("video", { path: "a.webm", elements: [{ type: "rect", motion: { to: { opacity: 2 } } }] }), /motion.to.opacity/);
 });
+
+
+test("accepts optional empty strokes and rejects invalid color lengths", () => {
+  const spec = validateMediaSpec("image", {
+    path: "assets/shape.png",
+    elements: [{ type: "rect", stroke: "" }]
+  });
+  assert.equal(spec.elements[0].stroke, "");
+  assert.throws(() => validateMediaSpec("image", {
+    path: "assets/bad.png",
+    elements: [{ type: "rect", fill: "#12345" }]
+  }), /基本顏色名稱/);
+});
+
+test("does not allow a motion keyframe to continue beyond the video", () => {
+  assert.throws(() => validateMediaSpec("video", {
+    path: "assets/too-long.webm",
+    duration: 4,
+    elements: [{ type: "circle", motion: { delay: 3, duration: 2, from: { x: 0 }, to: { x: 100 } } }]
+  }), /不能超過影片總長度/);
+});
