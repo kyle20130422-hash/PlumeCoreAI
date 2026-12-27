@@ -57,3 +57,10 @@ The original local-first browser workspace remains available:
 npm run check
 npm test
 ```
+
+
+## Windows 本機 Ollama 執行端
+
+PlumeCoreAI 另提供 Windows 本機橋接安裝程式，內含 Node.js 執行環境。安裝後會偵測本機 Ollama、列出已安裝模型，並讓雲端網站在每次提問時先取得本機模型的參考回答，再交由雲端 AI 討論。
+
+安裝程式會在 GitHub Releases 的 Local Agent 預覽版本中提供。這個初期版本只做模型偵測與聊天，不執行 PowerShell/CMD，也不會任意存取或修改本機檔案。
