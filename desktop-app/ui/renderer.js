@@ -960,12 +960,20 @@ function bind() {
       renderTaskCount();
       if ($("#taskDialog").open) renderTaskBoard();
     } else if (event.type === "engine-install-progress") {
+      state.engine = { ...(state.engine || {}), installing: true };
+      render3DEngineStatus();
       $("#threeDEngineProgressPanel").hidden = false;
-      $("#threeDEngineProgressText").textContent = event.text || "正在安裝 Blender…";
       const percent = Number.isFinite(Number(event.percent)) ? Math.round(Number(event.percent)) : 0;
+      const sizeLabel = event.stage === "download" && event.total
+        ? "（" + formatSize(event.received || 0) + " / " + formatSize(event.total) + "）"
+        : "";
+      $("#threeDEngineProgressText").textContent = (event.text || "正在安裝 Blender…") + sizeLabel;
       $("#threeDEngineProgress").style.width = percent + "%";
-      $("#threeDEngineProgressPercent").textContent = percent + "%";
+      $("#threeDEngineProgressPercent").textContent = event.percent === null || event.percent === undefined ? "…" : percent + "%";
       $("#threeDEngineStatus").textContent = event.stage === "download" ? "正在下載" : event.stage === "extract" ? "正在解壓" : event.stage === "verify" ? "正在驗證" : "正在安裝";
+    } else if (event.type === "engine-install-status" && event.status) {
+      state.engine = event.status;
+      render3DEngineStatus();
     } else if (event.type === "engine-installed") {
       state.engine = event.status;
       render3DEngineStatus();
