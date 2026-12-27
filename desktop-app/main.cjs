@@ -1243,6 +1243,38 @@ ipcMain.handle("app:get-state", async () => ({
 
 ipcMain.handle("app:list-models", async () => getModels());
 ipcMain.handle("app:get-tasks", async () => clone(store.tasks.slice(0, 40)));
+ipcMain.handle("app:get-discussions", async () => store.discussions.slice(0, 80).map(publicDiscussion));
+ipcMain.handle("app:get-discussion", async (_event, id) => publicDiscussion(store.discussions.find(item => item.id === String(id || "")) || null));
+ipcMain.handle("app:get-ai-providers", async () => {
+  const modules = await getProviderModules();
+  const saved = await modules.providerStore.listProfiles();
+  return { providers: modules.catalog.publicProviderCatalog(), profiles: saved.profiles };
+});
+ipcMain.handle("app:save-ai-provider", async (_event, input) => {
+  const modules = await getProviderModules();
+  return await modules.providerStore.saveProfile(input || {});
+});
+ipcMain.handle("app:delete-ai-provider", async (_event, id) => {
+  const modules = await getProviderModules();
+  return await modules.providerStore.deleteProfile(String(id || ""));
+});
+ipcMain.handle("app:discover-ai-provider-models", async (_event, id) => {
+  const modules = await getProviderModules();
+  const profile = await modules.providerStore.getProfile(String(id || ""));
+  return { models: await modules.providers.discoverModels(profile) };
+});
+ipcMain.handle("app:set-default-discussion-seats", async (_event, ids) => {
+  const modules = await getProviderModules();
+  const saved = await modules.providerStore.listProfiles();
+  const values = Array.isArray(ids) ? ids.slice(0, 10).map(String) : [];
+  if (values.length < 2 || values.length > 10) throw new Error("預設討論席位必須有 2 至 10 個。");
+  if (values.some(id => !saved.profiles.some(profile => profile.id === id))) throw new Error("預設討論席位包含不存在的 AI 連線。");
+  store.settings.discussionParticipantProfileIds = values;
+  await saveStore();
+  return values;
+});
+ipcMain.handle("app:start-discussion", async (_event, input) => startDiscussionThread(input || {}, "user"));
+
 ipcMain.handle("app:get-review-changes", async () => ({
   pending: clone(store.pendingChanges.filter(item => item.status === "pending")),
   history: clone(store.changeHistory.slice(0, 30))
