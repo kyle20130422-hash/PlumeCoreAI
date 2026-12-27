@@ -118,6 +118,8 @@ def main():
     scene.render.resolution_x = spec["width"]
     scene.render.resolution_y = spec["height"]
     scene.render.resolution_percentage = 100
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = int(spec["threads"])
     scene.render.fps = spec["fps"]
     scene.frame_start = spec["frameStart"]
     scene.frame_end = spec["frameEnd"]
