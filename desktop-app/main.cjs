@@ -159,8 +159,7 @@ async function createMediaArtifact(toolName, args) {
   const kind = toolName === "media_create_image" ? "image" : "video";
   const spec = validateMediaSpec(kind, args);
   const initialTarget = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
-  await fs.mkdir(path.dirname(initialTarget), { recursive: true });
-  const target = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  const target = initialTarget;
   const existing = await fs.lstat(target).catch(error => error.code === "ENOENT" ? null : Promise.reject(error));
   if (existing) throw new Error("目標檔案已存在，為避免覆寫資料，請改用另一個輸出路徑：" + spec.path);
   const allowed = await requestApproval(
@@ -172,6 +171,12 @@ async function createMediaArtifact(toolName, args) {
       "\n只會建立新檔案，不會覆寫同名檔案。"
   );
   if (!allowed) return { content: "使用者拒絕製作素材；沒有建立檔案。", images: [] };
+
+  // Do not create even empty directories until native user approval is granted.
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const approvedTarget = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  const approvedExisting = await fs.lstat(approvedTarget).catch(error => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (approvedExisting) throw new Error("授權後發現目標檔案已存在，為避免覆寫資料，已取消：" + spec.path);
 
   const renderer = new BrowserWindow({
     width: Math.min(spec.width, 1024),
