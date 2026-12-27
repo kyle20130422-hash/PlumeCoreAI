@@ -348,3 +348,14 @@ button:disabled{opacity:.5;cursor:wait}
   .provider-dialog-layout{grid-template-columns:38% minmax(0,1fr)}
   .provider-form{padding:8px 12px 18px}
 }
+
+
+.discussion-vote-section{padding:12px 0;border-bottom:1px solid var(--line)}
+.discussion-vote-section>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.discussion-vote-section>div:first-child strong{color:#d7e2e8;font-size:9px}
+.discussion-vote-section>div:first-child small{color:#718795;font-size:7px}
+.discussion-vote-summary{display:flex;flex-wrap:wrap;gap:7px}
+.discussion-vote-item{display:flex;align-items:center;gap:10px;padding:7px 9px;border:1px solid rgba(110,215,187,.16);border-radius:6px;background:rgba(110,215,187,.035)}
+.discussion-vote-item strong{color:#bbd8d1;font-size:8px}
+.discussion-vote-item span{color:#8fb5ab;font-size:8px}
+.discussion-vote-empty{color:#6f8493;font-size:8px}
