@@ -42,6 +42,9 @@ button:disabled{opacity:.5;cursor:wait}
 .eyebrow{font-size:8px;color:var(--accent);font-weight:750;letter-spacing:.17em}
 .topbar h1{margin:4px 0 0;font-size:14px;font-weight:630;letter-spacing:-.02em}
 .top-actions{display:flex;align-items:center;gap:9px}
+.workspace-picker{display:flex;flex-direction:column;justify-content:center;gap:3px;max-width:180px;min-width:128px;height:36px;padding:0 10px;border:1px solid rgba(110,215,187,.26);border-radius:7px;background:rgba(110,215,187,.06);text-align:left}
+.workspace-picker span{color:#79918f;font-size:8px}
+.workspace-picker strong{overflow:hidden;color:#d8e8e4;font-size:9px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
 .model-picker{height:33px;display:flex;align-items:center;gap:8px;padding:0 8px;border:1px solid var(--line2);border-radius:7px;background:#151f29}
 .model-picker select{width:190px;max-width:26vw;border:0;outline:0;background:transparent;color:#d5e0e8;font-size:9px}
 .model-picker button{border:0;background:transparent;color:#8ea2b2;font-size:15px}
@@ -113,4 +116,4 @@ button:disabled{opacity:.5;cursor:wait}
 .empty-memory{padding:18px;border:1px dashed var(--line2);border-radius:8px;color:#8496a4;font-size:10px;line-height:1.8}
 .toast{position:fixed;right:18px;bottom:18px;z-index:9;max-width:420px;padding:12px 15px;border:1px solid rgba(110,215,187,.25);border-radius:8px;background:#1a2d31;color:#d9eee7;font-size:10px;box-shadow:0 10px 40px #0006}
 .toast.error{border-color:rgba(239,151,151,.3);background:#342328;color:#ffcdcd}
-@media(max-width:1100px){.app{grid-template-columns:218px minmax(0,1fr)}.sidebar{padding-left:10px;padding-right:10px}.chat-scroll{padding-left:24px;padding-right:24px}.composer-area{padding-left:22px;padding-right:22px}}
+@media(max-width:1100px){.app{grid-template-columns:218px minmax(0,1fr)}.sidebar{padding-left:10px;padding-right:10px}.chat-scroll{padding-left:24px;padding-right:24px}.composer-area{padding-left:22px;padding-right:22px}.workspace-picker{max-width:135px;min-width:100px}.model-picker select{width:130px}}
