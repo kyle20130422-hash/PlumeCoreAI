@@ -2,7 +2,7 @@
 
 PlumeCoreAI Desktop is a native Windows coding agent built around a Codex-style project workflow.
 
-## Version 0.2.1
+## Version 0.2.2
 
 - Select a project folder directly from the main window.
 - Inspect the project tree while skipping common generated/dependency folders.
@@ -13,7 +13,8 @@ PlumeCoreAI Desktop is a native Windows coding agent built around a Codex-style 
 - Return tool results to Ollama with the required tool name, and retry project tasks once when a model only replies in chat without invoking project tools.
 - Clearly report when no files were changed instead of presenting a text-only answer as completed work.
 - Every write and command displays its target path or exact command in a native Windows approval dialog.
-- Workspace path checks block traversal and symlink escapes.
+- Workspace path checks canonicalize Windows short paths before checking workspace boundaries, while still blocking traversal and symlink escapes.
+- Windows CI now stops immediately when any source check or test fails, so failed tests cannot be followed by a successful release.
 - Persistent chat history, long-term memory, local Ollama model selection and optional desktop screenshot/computer tools remain available.
 
 ## Development
