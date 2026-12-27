@@ -22,6 +22,14 @@ function formatSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 
+function renderWorkspace() {
+  const fullPath = state.settings.workspacePath || "";
+  const folderName = fullPath.split(/[\\\\/]/).filter(Boolean).pop() || fullPath || "尚未選擇";
+  $("#workspaceTitle").textContent = folderName;
+  $("#workspaceTitle").title = fullPath || "尚未選擇專案工作區";
+  $("#workspacePath").textContent = fullPath || "尚未選擇";
+}
+
 function renderModels() {
   const selects = [$("#modelSelect"), $("#settingsModel")];
   selects.forEach(select => {
@@ -190,7 +198,7 @@ async function captureScreen() {
 async function openSettings() {
   $("#ollamaUrl").value = state.settings.ollamaUrl || "http://127.0.0.1:11434";
   $("#allowComputerControl").checked = state.settings.allowComputerControl !== false;
-  $("#workspacePath").textContent = state.settings.workspacePath || "尚未選擇";
+  renderWorkspace();
   $("#settingsStatus").textContent = "";
   renderModels();
   $("#settingsDialog").showModal();
@@ -226,8 +234,8 @@ async function chooseWorkspace() {
   const selected = await window.plume.chooseWorkspace();
   if (selected) {
     state.settings.workspacePath = selected;
-    $("#workspacePath").textContent = selected;
-    showToast("工作區已更新。");
+    renderWorkspace();
+    showToast("專案工作區已更新：" + selected);
   }
 }
 
@@ -310,7 +318,12 @@ function bind() {
         memory_save: "正在請求保存長期記憶…",
         memory_search: "正在搜尋長期記憶…"
       };
-      setActivity(labels[event.name] || "正在執行本機工具…");
+      const pathHint = event.args?.path ? " · " + event.args.path : "";
+      const commandHint = event.args?.program ? " · " + [event.args.program, ...(event.args.args || [])].join(" ") : "";
+      setActivity((labels[event.name] || "正在執行專案工具…") + pathHint + commandHint);
+    } else if (event.type === "file-change") {
+      const action = event.action === "created" ? "已建立" : "已修改";
+      showToast(action + "專案檔案：" + event.path);
     } else if (event.type === "assistant-progress") setActivity("正在整理工具結果…");
   });
 }
@@ -325,6 +338,7 @@ async function boot() {
   $("#versionLabel").textContent = "桌面版 " + (data.version || "0.1.0");
   $("#memoryCount").textContent = String(state.memories.length);
   renderModels();
+  renderWorkspace();
   renderConversationList();
   if (state.conversations.length) await openConversation(state.conversations[0].id);
   else await newConversation();
