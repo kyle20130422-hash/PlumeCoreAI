@@ -32,17 +32,25 @@ function relativeOutputPath(value) {
 function validate3DScene(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("3D 場景指令必須是 JSON 物件。");
   const outputPath = relativeOutputPath(input.path);
-  const width = number(input.width, 1280, 320, 1920, "width");
-  const height = number(input.height, 720, 180, 1080, "height");
-  const fps = number(input.fps, 24, 24, 30, "fps");
-  const frameStart = number(input.frameStart, 1, 1, 360, "frameStart");
-  const frameEnd = number(input.frameEnd, 120, 1, 360, "frameEnd");
+  const quality = String(input.quality || "draft");
+  const limits = {
+    draft: { width: 854, height: 480, fps: 24, samples: 8, frames: 120, objects: 30 },
+    standard: { width: 1280, height: 720, fps: 24, samples: 16, frames: 240, objects: 60 },
+    high: { width: 1920, height: 1080, fps: 30, samples: 32, frames: 360, objects: 80 }
+  };
+  if (!Object.hasOwn(limits, quality)) throw new Error("3D 畫質必須是 draft、standard 或 high。");
+  const limit = limits[quality];
+  const width = number(input.width, limit.width, 320, limit.width, "width");
+  const height = number(input.height, limit.height, 180, limit.height, "height");
+  const fps = number(input.fps, Math.min(24, limit.fps), 12, limit.fps, "fps");
+  const frameStart = number(input.frameStart, 1, 1, limit.frames, "frameStart");
+  const frameEnd = number(input.frameEnd, Math.min(72, limit.frames), 1, limit.frames, "frameEnd");
   if (frameEnd < frameStart) throw new Error("frameEnd 不能小於 frameStart。");
-  if (frameEnd - frameStart + 1 > 360) throw new Error("影片最多只能渲染 360 格。");
+  if (frameEnd - frameStart + 1 > limit.frames) throw new Error("目前畫質最多只能渲染 " + limit.frames + " 格。");
 
   const objectTypes = new Set(["cube", "sphere", "ico_sphere", "cylinder", "cone", "torus", "plane", "monkey", "text"]);
   const objects = Array.isArray(input.objects) ? input.objects : [];
-  if (!objects.length || objects.length > 80) throw new Error("3D 場景必須包含 1 至 80 個物件。");
+  if (!objects.length || objects.length > limit.objects) throw new Error("目前畫質最多只能使用 " + limit.objects + " 個物件。");
   const names = new Set();
   const normalizedObjects = objects.map((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("第 " + (index + 1) + " 個物件格式不正確。");
@@ -102,8 +110,9 @@ function validate3DScene(input) {
   const camera = input.camera || {};
   return {
     path: outputPath,
+    quality,
     width, height, fps, frameStart, frameEnd,
-    samples: number(input.samples, 16, 1, 64, "samples"),
+    samples: number(input.samples, Math.min(8, limit.samples), 1, limit.samples, "samples"),
     background: color(input.background, "#151c29", "background"),
     camera: {
       location: vector(camera.location, [8, -12, 8], -200, 200, "camera.location"),
