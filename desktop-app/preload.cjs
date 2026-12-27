@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("plume", {
   getDiscussion: id => ipcRenderer.invoke("app:get-discussion", id),
   getAIProviders: () => ipcRenderer.invoke("app:get-ai-providers"),
   saveAIProvider: input => ipcRenderer.invoke("app:save-ai-provider", input),
+  discoverAIProviderModelsInput: input => ipcRenderer.invoke("app:discover-ai-provider-models-input", input),
   deleteAIProvider: id => ipcRenderer.invoke("app:delete-ai-provider", id),
   discoverAIProviderModels: id => ipcRenderer.invoke("app:discover-ai-provider-models", id),
   setDefaultDiscussionSeats: ids => ipcRenderer.invoke("app:set-default-discussion-seats", ids),
