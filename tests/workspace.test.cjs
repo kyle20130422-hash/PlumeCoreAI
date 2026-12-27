@@ -9,11 +9,11 @@ const {
   listWorkspaceDirectory,
   readWorkspaceFile,
   readWorkspacePreview,
-  searchWorkspaceFiles,
   writeWorkspaceFile,
   editWorkspaceFile,
   relativePathForDisplay
 } = require("../desktop-app/workspace.cjs");
+const { searchWorkspaceFiles } = require("../desktop-app/workspace-search.cjs");
 
 async function makeWorkspace(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "plumecoreai-workspace-"));
