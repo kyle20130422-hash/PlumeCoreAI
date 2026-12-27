@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none';">
+<title>PlumeCoreAI</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-icon">P</div><div><strong>PlumeCore<span>AI</span></strong><small>DESKTOP ASSISTANT</small></div></div>
+    <button id="newChat" class="new-chat"><span>＋</span> 新對話</button>
+    <div class="nav-label">工作區</div>
+    <button class="nav-item active" id="navChats"><span class="nav-glyph">◫</span> 對話</button>
+    <button class="nav-item" id="navMemory"><span class="nav-glyph">◈</span> 長期記憶 <span id="memoryCount" class="count">0</span></button>
+    <div class="history-heading"><span>最近對話</span><button id="refreshChats" title="重新整理">↻</button></div>
+    <div id="conversationList" class="conversation-list"></div>
+    <div class="sidebar-bottom">
+      <div class="local-state"><i id="ollamaDot"></i><span id="ollamaStatus">正在偵測 Ollama…</span></div>
+      <button class="nav-item" id="openSettings"><span class="nav-glyph">⚙</span> 設定</button>
+      <div class="profile-row"><div class="avatar">P</div><div><strong>本機助理</strong><small id="versionLabel">桌面版 0.1.0</small></div><button id="openDataFolder" title="開啟資料夾">⋯</button></div>
+    </div>
+  </aside>
+
+  <main class="main-panel">
+    <header class="topbar">
+      <div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="chatTitle">新的對話</h1></div>
+      <div class="top-actions">
+        <div class="model-picker"><span class="model-dot"></span><select id="modelSelect" aria-label="選擇 Ollama 模型"><option>正在讀取模型…</option></select><button id="refreshModels" title="重新偵測模型">↻</button></div>
+        <button id="settingsShortcut" class="icon-button" title="設定">⚙</button>
+      </div>
+    </header>
+
+    <section id="chatScroll" class="chat-scroll">
+      <div id="welcome" class="welcome">
+        <div class="welcome-mark">P</div>
+        <div class="welcome-kicker">PLUMECOREAI · LOCAL INTELLIGENCE</div>
+        <h2>今天要完成什麼？</h2>
+        <p>使用本機 Ollama 思考、記住你的偏好，並在取得授權後協助操作電腦。</p>
+        <div class="suggestions">
+          <button data-prompt="請查看我的桌面目前開著什麼，先告訴我你看到的內容。"><span>▣</span><strong>查看桌面</strong><small>擷取螢幕並理解畫面</small></button>
+          <button data-prompt="請幫我整理目前工作區有哪些檔案，先列出清單，不要修改任何內容。"><span>▤</span><strong>整理工作區</strong><small>列出與閱讀專案檔案</small></button>
+          <button data-prompt="請向我介紹你可以使用哪些電腦操作工具，以及哪些操作需要我的授權。"><span>⌘</span><strong>電腦操作</strong><small>了解可執行的操作</small></button>
+        </div>
+      </div>
+      <div id="messageList" class="message-list"></div>
+      <div id="agentActivity" class="agent-activity" hidden><span class="activity-spinner"></span><span id="activityText">本機模型正在思考…</span></div>
+    </section>
+
+    <footer class="composer-area">
+      <div id="imageAttachment" class="image-attachment" hidden><img id="attachedImage" alt="桌面截圖預覽"><button id="removeImage" title="移除截圖">×</button></div>
+      <form id="composer" class="composer">
+        <textarea id="prompt" rows="1" placeholder="傳送訊息給 PlumeCoreAI…（Enter 傳送，Shift + Enter 換行）"></textarea>
+        <div class="composer-bottom">
+          <div class="composer-tools">
+            <button id="captureScreen" type="button" title="截取桌面畫面">▣ <span>桌面截圖</span></button>
+            <span class="composer-note">本機模型 · 操作前會詢問授權</span>
+          </div>
+          <button id="sendButton" class="send-button" type="submit">傳送 <span>↑</span></button>
+        </div>
+      </form>
+      <div class="privacy-note">你的對話與記憶保存在這台電腦。檔案與電腦操作僅限你授權的範圍。</div>
+    </footer>
+  </main>
+</div>
+
+<dialog id="settingsDialog" class="dialog">
+  <form method="dialog" class="dialog-head"><div><div class="eyebrow">PREFERENCES</div><h2>設定</h2></div><button class="close-button">×</button></form>
+  <div class="dialog-body">
+    <section class="setting-section">
+      <h3>本機模型</h3>
+      <label>Ollama 網址<input id="ollamaUrl" type="url" spellcheck="false"></label>
+      <div class="setting-hint">預設 http://127.0.0.1:11434。為保護本機資料，只允許本機網址。</div>
+      <label>預設模型<select id="settingsModel"></select></label>
+      <button id="testOllama" type="button" class="secondary-button">測試連線與重新讀取模型</button>
+      <div id="settingsStatus" class="setting-status"></div>
+    </section>
+    <section class="setting-section">
+      <h3>電腦操作與權限</h3>
+      <label class="check-line"><input id="allowComputerControl" type="checkbox"> 允許 AI 提出電腦與工作區操作</label>
+      <div class="setting-hint">每次截圖、點擊、輸入文字、讀取或寫入檔案，仍會跳出 Windows 授權視窗。此版本不提供任意 PowerShell 或 CMD 執行。</div>
+    </section>
+    <section class="setting-section">
+      <h3>工作區資料夾</h3>
+      <div class="path-row"><code id="workspacePath"></code><button id="chooseWorkspace" type="button" class="secondary-button">選擇資料夾</button></div>
+      <div class="setting-hint">檔案讀寫工具只允許存取這個資料夾及其子資料夾。</div>
+    </section>
+    <section class="setting-section">
+      <h3>記憶與資料</h3>
+      <div class="setting-hint">對話紀錄、長期記憶及設定都儲存在本機 AppData。解除安裝不一定會刪除這些資料。</div>
+      <button id="openDataFolderFromSettings" type="button" class="secondary-button">開啟本機資料夾</button>
+      <button id="openMemoryFromSettings" type="button" class="secondary-button">管理長期記憶</button>
+    </section>
+  </div>
+  <div class="dialog-footer"><span id="saveSettingsStatus"></span><button id="saveSettings" type="button" class="primary-button">儲存設定</button></div>
+</dialog>
+
+<dialog id="memoryDialog" class="dialog memory-dialog">
+  <form method="dialog" class="dialog-head"><div><div class="eyebrow">PERSONAL MEMORY</div><h2>長期記憶</h2></div><button class="close-button">×</button></form>
+  <div class="dialog-body">
+    <p class="memory-intro">這些內容會在新對話中提供給本機 AI 參考。你可以自行新增或刪除；AI 想保存新記憶時，也會先詢問你。</p>
+    <div class="memory-add"><textarea id="memoryInput" rows="2" placeholder="例如：我偏好使用繁體中文，專案程式碼請直接更新到 GitHub。"></textarea><button id="addMemory" class="primary-button" type="button">＋ 保存記憶</button></div>
+    <div id="memoryList" class="memory-list"></div>
+  </div>
+</dialog>
+<div id="toast" class="toast" hidden></div>
+<script src="./renderer.js"></script>
+</body>
+</html>
