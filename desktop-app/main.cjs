@@ -10,10 +10,10 @@ const {
   listWorkspaceTree, readWorkspaceFile, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
-const { stageWorkspaceChange, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
+const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
@@ -159,6 +159,7 @@ const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "file_read", description: "讀取目前專案工作區內的 UTF-8 文字檔。只能讀取已選定工作區範圍內的檔案。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "file_write", description: "提出建立新檔案或覆寫檔案的變更草稿。草稿會出現在使用者的變更審查面板；在使用者接受前，絕對不可說檔案已寫入。path 使用相對於專案根目錄的路徑，例如 src/main.js。", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string", maxLength: 150000 } }, required: ["path", "content"] } } },
   { type: "function", function: { name: "file_edit", description: "對既有文字檔提出精確片段替換草稿。預設搜尋內容必須只出現一次；replaceAll=true 才會全部替換。修改只會加入變更審查面板，在使用者接受前不會寫入實際檔案。", parameters: { type: "object", properties: { path: { type: "string" }, search: { type: "string", maxLength: 30000 }, replace: { type: "string", maxLength: 30000 }, replaceAll: { type: "boolean" } }, required: ["path", "search", "replace"] } } },
+  { type: "function", function: { name: "file_delete", description: "提出刪除工作區內檔案的草稿。檔案不會立即刪除；使用者必須在變更審查面板查看、接受並授權後才會刪除。刪除前程式會備份原檔，之後可還原。只能刪除檔案，不能刪除資料夾。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "project_run_command", description: "在專案工作區執行開發、建置或測試命令。只允許 node、npm、npx、python、py、git、dotnet、cargo、go、pytest。每次執行都會顯示完整命令與工作目錄並要求授權；不得使用 shell 語法、管線或串接命令。", parameters: { type: "object", properties: { program: { type: "string", enum: ["node", "npm", "npx", "python", "py", "git", "dotnet", "cargo", "go", "pytest"] }, args: { type: "array", items: { type: "string", maxLength: 1000 }, maxItems: 24 }, cwd: { type: "string" } }, required: ["program", "args"] } } },
   { type: "function", function: { name: "computer_capture_screen", description: "取得目前主要螢幕截圖，用於查看桌面狀態。呼叫前必須先取得使用者授權。", parameters: { type: "object", properties: {}, required: [] } } },
   { type: "function", function: { name: "computer_open_app", description: "開啟 Windows 允許清單中的應用程式。", parameters: { type: "object", properties: { app: { type: "string", enum: ["notepad", "calculator", "file_explorer", "paint", "task_manager"] } }, required: ["app"] } } },
@@ -336,6 +337,9 @@ async function executeTool(name, args, conversationId = "") {
       path.resolve(item.workspaceRoot) === path.resolve(store.settings.workspacePath) &&
       path.normalize(item.path) === path.normalize(relative)
     );
+    if (pending?.action === "deleted") {
+      return { content: "檔案 " + relative + " 已有待審查的刪除草稿，尚未刪除。請先拒絕該草稿或取消刪除，再讀取內容。", images: [] };
+    }
     if (pending) {
       return {
         content: "檔案：" + relative + "（待審查草稿，尚未寫入磁碟）\n" + pending.afterContent,
@@ -380,6 +384,7 @@ async function executeTool(name, args, conversationId = "") {
       path.resolve(item.workspaceRoot) === path.resolve(store.settings.workspacePath) &&
       path.normalize(item.path) === path.normalize(displayPath)
     );
+    if (pending?.action === "deleted") return { content: "這個檔案已有待審查的刪除草稿，不能同時編輯。請先拒絕刪除草稿。", images: [] };
     const current = pending
       ? { content: pending.afterContent }
       : await readWorkspaceFile(store.settings.workspacePath, relative, { maxBytes: 512000, maxChars: 512000 });
@@ -407,6 +412,24 @@ async function executeTool(name, args, conversationId = "") {
     return {
       content: "已將修改草稿加入審查清單：" + staged.change.path +
         "（替換 " + count + " 處）。注意：尚未寫入磁碟；必須由使用者在「變更審查」中接受後才會套用。",
+      images: []
+    };
+  }
+
+  if (name === "file_delete") {
+    const relative = String(args.path || "").trim();
+    if (!relative) return { content: "檔案路徑不可空白。", images: [] };
+    const staged = await stageWorkspaceDeletion(store.settings.workspacePath, store.pendingChanges, relative, { conversationId });
+    if (staged.removedAsNoop) {
+      await saveStore();
+      emitAgentEvent({ type: "review-change", action: "cleared", path: staged.path });
+      return { content: staged.message + "沒有刪除任何檔案。", images: [] };
+    }
+    await saveStore();
+    emitAgentEvent({ type: "review-change", action: "staged", path: staged.change.path, id: staged.change.id });
+    return {
+      content: "已將刪除草稿加入變更審查：" + staged.change.path +
+        "。注意：檔案尚未刪除；只有使用者接受這筆刪除並完成 Windows 授權後，才會備份並刪除原檔。",
       images: []
     };
   }
@@ -445,10 +468,10 @@ async function runAgent(conversation, userText) {
     "當使用者要求建立、生成、修改、除錯、重構或擴充程式專案時，必須實際讀取專案並提出檔案變更草稿，而不是只在聊天中貼程式碼。",
     "file_write 和 file_edit 只會產生待審查草稿，不會直接改動磁碟。每次草稿成功後要說明它已出現在「變更審查」面板，等待使用者接受；不可說檔案已建立或已修改。",
     "file_read 若回報待審查草稿，代表讀到的是草稿內容而不是磁碟檔案。使用者接受所有相關變更前，不要宣稱測試已對新版本通過。",
-    "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write 或 file_edit 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
+    "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write、file_edit 或 file_delete 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
     "重要：只要使用者要求建立、生成、修改或修復專案內容，就必須呼叫專案工具實際工作；不能只輸出程式碼、假稱已完成，或只描述打算怎麼做。即使只新增一個檔案，也必須使用 file_write 將完整內容提出為待審查草稿。",
-    "檔案工具只會在目前選定的工作區產生變更草稿，不會直接修改磁碟。路徑優先使用相對於專案根目錄的路徑；使用者提供的絕對路徑只有在位於目前工作區內時才可使用。目標若在工作區外，必須停止並請使用者改選正確資料夾。",
-    "file_write 必須提供完整檔案內容；修改既有檔案的小範圍內容時優先使用 file_edit。工具成功只代表草稿已加入審查清單，不代表磁碟檔案已改動。",
+    "檔案工具只會在目前選定的工作區產生變更草稿，不會直接修改磁碟。file_delete 只能提出單一檔案的刪除草稿，不得刪除資料夾。路徑優先使用相對於專案根目錄的路徑；使用者提供的絕對路徑只有在位於目前工作區內時才可使用。目標若在工作區外，必須停止並請使用者改選正確資料夾。",
+    "file_write 必須提供完整檔案內容；修改既有檔案的小範圍內容時優先使用 file_edit；只有使用者明確要求刪除且確認目標是檔案時才使用 file_delete。工具成功只代表草稿已加入審查清單，不代表磁碟檔案已改動。",
     "讀取操作限制在選定工作區內；每次接受檔案草稿、還原備份或執行命令前，主程式都會顯示確切路徑或命令並要求使用者授權。使用者拒絕時不可重試或假稱成功。",
     "執行命令只能使用 project_run_command 提供的單一程式及參數，不得使用 PowerShell、CMD 腳本、管線、命令串接、任意 shell、登錄檔修改或繞過授權。",
     "不要掃描 .git、node_modules、dist、build 等產物資料夾，不要無故重寫整個專案。優先做符合要求的最小完整修改。",
@@ -591,15 +614,42 @@ ipcMain.handle("app:get-review-changes", async () => ({
   pending: clone(store.pendingChanges.filter(item => item.status === "pending")),
   history: clone(store.changeHistory.slice(0, 30))
 }));
+ipcMain.handle("app:list-workspace-directory", async (_event, requestedPath) => {
+  const listing = await listWorkspaceDirectory(store.settings.workspacePath, requestedPath || ".");
+  const pending = store.pendingChanges.filter(item =>
+    item.status === "pending" && path.resolve(item.workspaceRoot) === path.resolve(store.settings.workspacePath)
+  );
+  const items = listing.items.map(item => {
+    const change = pending.find(entry => path.normalize(entry.path) === path.normalize(item.path));
+    return { ...item, pendingAction: change?.action || null };
+  });
+  return { ...listing, items, workspaceRoot: store.settings.workspacePath };
+});
+ipcMain.handle("app:read-workspace-file", async (_event, requestedPath) => {
+  const file = await readWorkspaceFile(store.settings.workspacePath, requestedPath, { maxBytes: 512000, maxChars: 100000 });
+  const pending = store.pendingChanges.find(item =>
+    item.status === "pending" &&
+    path.resolve(item.workspaceRoot) === path.resolve(store.settings.workspacePath) &&
+    path.normalize(item.path) === path.normalize(file.path)
+  );
+  return {
+    ...file,
+    pendingAction: pending?.action || null,
+    pendingMessage: pending?.action === "deleted" ? "這個檔案已有待審查的刪除草稿，尚未刪除。" :
+      pending ? "這個檔案有待審查修改草稿；下方顯示的是目前磁碟上的原始內容。" : ""
+  };
+});
+
 ipcMain.handle("app:accept-change", async (_event, id) => {
   const index = store.pendingChanges.findIndex(item => item.id === String(id) && item.status === "pending");
   if (index < 0) throw new Error("找不到這筆待審查變更。");
   const change = store.pendingChanges[index];
   const fullPath = await resolveWorkspacePath(change.workspaceRoot, change.path);
+  const actionLabel = change.action === "created" ? "建立" : change.action === "deleted" ? "刪除" : "修改";
   const allowed = await requestApproval(
     "接受並套用檔案變更？",
-    "PlumeCoreAI 將" + (change.action === "created" ? "建立" : "修改") + "：" + change.path,
-    "完整路徑：" + fullPath + "\n套用前會先備份原始檔案。套用後可在「最近變更」中還原。"
+    "PlumeCoreAI 將" + actionLabel + "：" + change.path,
+    "完整路徑：" + fullPath + (change.action === "deleted" ? "\n接受後會先備份原始檔案，再刪除檔案；之後可從最近變更還原。" : "\n套用前會先備份原始檔案。套用後可在「最近變更」中還原。")
   );
   if (!allowed) return { accepted: false, message: "你拒絕了這筆變更，檔案沒有變動。" };
   const history = await applyWorkspaceChange(change, path.join(app.getPath("userData"), "data", "backups"));
