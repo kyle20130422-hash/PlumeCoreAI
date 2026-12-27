@@ -22,7 +22,7 @@ async function canonicalizePath(input) {
   while (true) {
     try {
       const actual = await fs.realpath(probe);
-      return path.resolve(actual, ...missingSegments.reverse());
+      return path.resolve(actual, ...missingSegments);
     } catch (error) {
       if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
       const parent = path.dirname(probe);
