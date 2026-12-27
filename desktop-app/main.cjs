@@ -1121,6 +1121,79 @@ ipcMain.handle("app:choose-workspace", async () => {
   await saveStore();
   return store.settings.workspacePath;
 });
+async function get3DEngineStatus() {
+  const executable = String(store.settings.threeDEnginePath || "");
+  const exists = executable ? await fs.access(executable).then(() => true).catch(() => false) : false;
+  return {
+    installed: exists,
+    version: exists ? BLENDER_VERSION : "",
+    executable: exists ? executable : "",
+    installRoot: String(store.settings.threeDEngineRoot || ""),
+    moduleRoot: String(store.settings.threeDEngineInstallRoot || ""),
+    installing: threeDEngineInstalling,
+    optional: true
+  };
+}
+
+ipcMain.handle("app:get-3d-engine-status", async () => get3DEngineStatus());
+ipcMain.handle("app:choose-3d-engine-location", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "選擇 3D 影片引擎的安裝位置",
+    properties: ["openDirectory", "createDirectory"]
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  store.settings.threeDEngineRoot = path.resolve(result.filePaths[0]);
+  await saveStore();
+  return store.settings.threeDEngineRoot;
+});
+ipcMain.handle("app:install-3d-engine", async () => {
+  if (threeDEngineInstalling) throw new Error("3D 引擎目前正在安裝，請勿重複啟動。");
+  const root = String(store.settings.threeDEngineRoot || "").trim();
+  if (!root) throw new Error("請先選擇 3D 引擎的安裝位置。");
+  threeDEngineInstalling = true;
+  emitAgentEvent({ type: "engine-install-progress", stage: "prepare", percent: 0, text: "準備安裝 Blender " + BLENDER_VERSION + "…" });
+  try {
+    const result = await installBlender(root, progress => {
+      emitAgentEvent({ type: "engine-install-progress", ...progress });
+    });
+    store.settings.threeDEngineInstallRoot = result.root;
+    store.settings.threeDEnginePath = result.executable;
+    await saveStore();
+    emitAgentEvent({ type: "engine-installed", status: await get3DEngineStatus() });
+    return await get3DEngineStatus();
+  } catch (error) {
+    emitAgentEvent({ type: "engine-install-failed", text: String(error.message || error) });
+    throw error;
+  } finally {
+    threeDEngineInstalling = false;
+  }
+});
+ipcMain.handle("app:remove-3d-engine", async () => {
+  if (threeDEngineInstalling) throw new Error("安裝作業進行中，不能移除 3D 引擎。");
+  const moduleRoot = String(store.settings.threeDEngineInstallRoot || "");
+  const baseRoot = String(store.settings.threeDEngineRoot || "");
+  if (!moduleRoot || !baseRoot) throw new Error("目前沒有已安裝的 3D 引擎。");
+  const allowed = await requestApproval(
+    "移除選用的 3D 影片引擎？",
+    "PlumeCoreAI 將移除 Blender " + BLENDER_VERSION,
+    "只會刪除這個選用模組資料夾：\n" + moduleRoot + "\n不會刪除你的專案、影片或 .blend 檔案。"
+  );
+  if (!allowed) return { removed: false };
+  await removeBlender(moduleRoot, baseRoot);
+  store.settings.threeDEngineInstallRoot = "";
+  store.settings.threeDEnginePath = "";
+  await saveStore();
+  emitAgentEvent({ type: "engine-removed" });
+  return { removed: true };
+});
+ipcMain.handle("app:open-3d-engine", async () => {
+  const status = await get3DEngineStatus();
+  if (!status.installed) throw new Error("尚未安裝 Blender 3D 影片引擎。");
+  const child = spawn(status.executable, [], { detached: true, stdio: "ignore", windowsHide: false });
+  child.unref();
+  return true;
+});
+
 ipcMain.handle("app:capture-screen", async () => captureScreenInternal());
 ipcMain.handle("app:send-message", async (_event, payload) => {
   const conversation = store.conversations.find(item => item.id === String(payload?.conversationId || ""));
