@@ -1254,6 +1254,16 @@ ipcMain.handle("app:save-ai-provider", async (_event, input) => {
   const modules = await getProviderModules();
   return await modules.providerStore.saveProfile(input || {});
 });
+ipcMain.handle("app:discover-ai-provider-models-input", async (_event, input) => {
+  const modules = await getProviderModules();
+  const providerId = String(input?.provider || "");
+  const provider = modules.catalog.PROVIDERS[providerId];
+  if (!provider) throw new Error("不支援的 AI 供應商。");
+  const baseUrl = modules.catalog.validateBaseUrl(input?.baseUrl || provider.baseUrl, providerId);
+  const apiKey = String(input?.apiKey || "").trim();
+  if (provider.requiresKey && !apiKey) throw new Error("請先填寫這個供應商的 API Key。");
+  return { models: await modules.providers.discoverModels({ provider: providerId, baseUrl, apiKey }) };
+});
 ipcMain.handle("app:delete-ai-provider", async (_event, id) => {
   const modules = await getProviderModules();
   return await modules.providerStore.deleteProfile(String(id || ""));
