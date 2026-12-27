@@ -54,6 +54,7 @@ test("applies an accepted change and creates a verified backup", async t => {
   const pending = [];
   const staged = await stageWorkspaceChange(root, pending, "app.js", "after");
   const history = await applyWorkspaceChange(staged.change, data);
+  assert.equal(Object.hasOwn(history, "beforeContent"), false);
   assert.equal(await fs.readFile(path.join(root, "app.js"), "utf8"), "after");
   assert.equal(await fs.readFile(history.backupPath, "utf8"), "before");
 });
