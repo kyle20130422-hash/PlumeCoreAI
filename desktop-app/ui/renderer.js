@@ -1194,6 +1194,31 @@ function bind() {
   $("#refreshChats").addEventListener("click", refreshConversationList);
   $("#navMemory").addEventListener("click", async () => { await renderMemory(); $("#memoryDialog").showModal(); });
   $("#navTasks").addEventListener("click", openTaskDialog);
+  $("#navDiscussions").addEventListener("click", openDiscussionRoom);
+  $("#closeDiscussions").addEventListener("click", () => $("#discussionDialog").close());
+  $("#newDiscussion").addEventListener("click", openCreateDiscussion);
+  $("#manageAIProviders").addEventListener("click", openAIProviderDialog);
+  $("#closeCreateDiscussion").addEventListener("click", () => $("#createDiscussionDialog").close());
+  $("#cancelCreateDiscussion").addEventListener("click", () => $("#createDiscussionDialog").close());
+  $("#addDiscussionSeat").addEventListener("click", () => {
+    const values = [...document.querySelectorAll(".discussion-seat-select")].map(select => select.value);
+    if (values.length >= 10) { showToast("最多只能加入 10 個 AI 席位。", true); return; }
+    values.push(state.providerProfiles[0]?.id || "");
+    renderDiscussionSeatRows(values);
+  });
+  $("#startDiscussion").addEventListener("click", submitDiscussion);
+  $("#closeAIProviders").addEventListener("click", () => $("#aiProviderDialog").close());
+  $("#newAIProvider").addEventListener("click", resetAIProviderForm);
+  $("#saveAIProvider").addEventListener("click", saveAIProvider);
+  $("#deleteAIProvider").addEventListener("click", deleteAIProvider);
+  $("#discoverAIProviderModels").addEventListener("click", discoverModelsFromProviderForm);
+  $("#aiProviderType").addEventListener("change", () => {
+    const provider = state.providerCatalog.find(item => item.id === $("#aiProviderType").value);
+    if (provider) $("#aiProviderBaseUrl").value = provider.baseUrl;
+    $("#aiProviderKey").value = "";
+    $("#aiProviderModel").value = "";
+    $("#aiProviderModelOptions").replaceChildren();
+  });
   $("#closeTasks").addEventListener("click", () => $("#taskDialog").close());
   $("#refreshTasks").addEventListener("click", refreshTasks);
   $("#openTaskConversation").addEventListener("click", async () => {
@@ -1244,6 +1269,18 @@ function bind() {
   $("#addMemory").addEventListener("click", addMemory);
   document.querySelectorAll("[data-prompt]").forEach(button => button.addEventListener("click", () => { $("#prompt").value = button.dataset.prompt || ""; $("#prompt").focus(); }));
   window.plume.onAgentEvent(event => {
+    if (event.type === "discussion-update" && event.discussion) {
+      const itemIndex = state.discussions.findIndex(item => item.id === event.discussion.id);
+      if (itemIndex >= 0) state.discussions[itemIndex] = event.discussion;
+      else state.discussions.unshift(event.discussion);
+      state.discussions = state.discussions.slice(0, 80);
+      $("#discussionCount").textContent = String(state.discussions.length);
+      if (!state.selectedDiscussionId) state.selectedDiscussionId = event.discussion.id;
+      if ($("#discussionDialog").open) {
+        renderDiscussionList();
+        if (state.selectedDiscussionId === event.discussion.id) renderDiscussionDetail(event.discussion);
+      }
+    }
     if (event.task) {
       const taskIndex = state.tasks.findIndex(task => task.id === event.task.id);
       if (taskIndex >= 0) state.tasks[taskIndex] = event.task;
@@ -1334,12 +1371,16 @@ async function boot() {
   state.memories = data.memories || [];
   state.models = data.models || [];
   state.tasks = data.tasks || [];
+  state.discussions = data.discussions || [];
+  $("#discussionCount").textContent = String(state.discussions.length);
+  if (state.discussions.length) state.selectedDiscussionId = state.discussions[0].id;
   $("#versionLabel").textContent = "桌面版 " + (data.version || "0.6.0");
   $("#memoryCount").textContent = String(state.memories.length);
   renderModels();
   renderWorkspace();
   renderConversationList();
   renderTaskCount();
+  renderDiscussionList();
   await refresh3DEngineStatus();
   if (state.conversations.length) await openConversation(state.conversations[0].id);
   else await newConversation();
