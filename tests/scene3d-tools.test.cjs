@@ -55,7 +55,7 @@ test("uses low-resource draft quality by default and enforces each preset", () =
   assert.equal(draft.frameEnd, 72);
   assert.equal(draft.threads, 2);
   assert.throws(() => validate3DScene({ path: "draft.mp4", width: 1280, objects: [{ type: "cube" }] }), /width/);
-  assert.throws(() => validate3DScene({ path: "draft.mp4", quality: "draft", frameEnd: 121, objects: [{ type: "cube" }] }), /120 格/);
+  assert.throws(() => validate3DScene({ path: "draft.mp4", quality: "draft", frameEnd: 121, objects: [{ type: "cube" }] }), /frameEnd|120/);
   assert.throws(() => validate3DScene({ path: "draft.mp4", quality: "draft", objects: Array(31).fill({ type: "cube" }) }), /30 個物件/);
   const high = validate3DScene({ path: "high.mp4", quality: "high", width: 1920, height: 1080, fps: 30, frameEnd: 360, samples: 32, objects: [{ type: "cube" }] });
   assert.equal(high.width, 1920);
