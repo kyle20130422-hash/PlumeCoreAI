@@ -344,6 +344,7 @@ async function create3DVideoArtifact(args) {
       ], {
         windowsHide: true,
         shell: false,
+        cwd: path.dirname(blenderExe),
         stdio: ["ignore", "pipe", "pipe"]
       });
       let stdout = "", stderr = "", settled = false, timedOut = false;
@@ -1209,7 +1210,7 @@ ipcMain.handle("app:remove-3d-engine", async () => {
 ipcMain.handle("app:open-3d-engine", async () => {
   const status = await get3DEngineStatus();
   if (!status.installed) throw new Error("尚未安裝 Blender 3D 影片引擎。");
-  const child = spawn(status.executable, [], { detached: true, stdio: "ignore", windowsHide: false });
+  const child = spawn(status.executable, [], { detached: true, cwd: path.dirname(status.executable), stdio: "ignore", windowsHide: false });
   child.unref();
   return true;
 });
