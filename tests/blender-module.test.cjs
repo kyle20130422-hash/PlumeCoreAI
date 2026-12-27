@@ -26,6 +26,6 @@ test("rejects unsafe archive paths before extraction", () => {
 test("pins the Blender installer to the official stable Windows x64 package", () => {
   const { BLENDER_ARCHIVE_URL, BLENDER_HASH_URL } = require("../desktop-app/blender-module.cjs");
   assert.equal(BLENDER_ARCHIVE_URL.startsWith("https://cdn.builder.blender.org/download/daily/"), true);
-  assert.match(BLENDER_ARCHIVE_URL, /blender-4\\.5\\.18-stable/);
+  assert.equal(BLENDER_ARCHIVE_URL.includes("blender-4.5.18-stable"), true);
   assert.equal(BLENDER_HASH_URL, BLENDER_ARCHIVE_URL + ".sha256");
 });
