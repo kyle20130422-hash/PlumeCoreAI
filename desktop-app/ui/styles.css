@@ -359,3 +359,14 @@ button:disabled{opacity:.5;cursor:wait}
 .discussion-vote-item strong{color:#bbd8d1;font-size:8px}
 .discussion-vote-item span{color:#8fb5ab;font-size:8px}
 .discussion-vote-empty{color:#6f8493;font-size:8px}
+
+
+.project-notebook-dialog{width:min(760px,calc(100vw - 32px));max-height:88vh}
+.project-notebook-dialog .dialog-body{overflow:auto;min-height:0}
+.notebook-compose-actions,.notebook-entry-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 14px}
+.notebook-compose-actions small,.project-notebook-entry>small{color:#8295a3;font-size:8px}
+.project-notebook-entries{display:flex;flex-direction:column;gap:10px}
+.project-notebook-entry{padding:12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.018)}
+.project-notebook-entry textarea{width:100%;resize:vertical;margin-top:8px}
+.notebook-entry-actions{justify-content:flex-end;margin:8px 0 0}
+.project-notebook-empty{padding:22px;border:1px dashed var(--line);border-radius:8px;color:#8295a3;font-size:9px;line-height:1.8;text-align:center}
