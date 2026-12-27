@@ -830,6 +830,7 @@ function renderDiscussionDetail(discussion) {
   $("#discussionDetail").hidden = false;
   $("#discussionStatus").textContent = discussionStatusLabel(discussion.status);
   $("#discussionStatus").className = "discussion-status " + String(discussion.status || "");
+  $("#cancelDiscussion").disabled = discussion.status !== "running";
   $("#discussionTitle").textContent = discussion.title || "未命名討論";
   $("#discussionMeta").textContent = discussion.prompt || "";
   $("#discussionProgress").style.width = Math.max(0, Math.min(100, Number(discussion.progress || 0))) + "%";
@@ -1068,6 +1069,21 @@ async function openCreateDiscussion() {
   $("#createDiscussionDialog").showModal();
 }
 
+async function cancelActiveDiscussion() {
+  $("#cancelDiscussion").disabled = true;
+  try {
+    const result = await window.plume.cancelDiscussion();
+    if (result.cancelled) {
+      $("#discussionPhase").textContent = "正在停止目前模型並保存已完成內容…";
+    } else {
+      showToast("目前沒有進行中的討論。", true);
+    }
+  } catch (error) {
+    showToast(error.message || "停止討論失敗。", true);
+    $("#cancelDiscussion").disabled = false;
+  }
+}
+
 async function submitDiscussion() {
   const title = $("#discussionTitleInput").value.trim();
   const prompt = $("#discussionPromptInput").value.trim();
@@ -1087,19 +1103,18 @@ async function submitDiscussion() {
       state.settings.discussionParticipantProfileIds = await window.plume.setDefaultDiscussionSeats(profileIds);
     }
     $("#createDiscussionDialog").close();
-    $("#discussionDialog").close();
     const result = await window.plume.startDiscussion({ title, prompt, profileIds });
     const index = state.discussions.findIndex(item => item.id === result.id);
     if (index >= 0) state.discussions[index] = result;
     else state.discussions.unshift(result);
     state.selectedDiscussionId = result.id;
-    $("#discussionDialog").showModal();
+    if (!$("#discussionDialog").open) $("#discussionDialog").showModal();
     renderDiscussionList();
     renderDiscussionDetail(result);
     showToast(result.status === "completed" ? "多 AI 討論已完成。" : "討論已保存：" + discussionStatusLabel(result.status), result.status === "failed");
   } catch (error) {
     showToast(error.message || "無法開始 AI 討論。", true);
-    $("#discussionDialog").showModal();
+    if (!$("#discussionDialog").open) $("#discussionDialog").showModal();
   } finally {
     $("#startDiscussion").disabled = false;
   }
@@ -1191,6 +1206,7 @@ function bind() {
   $("#navDiscussions").addEventListener("click", openDiscussionRoom);
   $("#closeDiscussions").addEventListener("click", () => $("#discussionDialog").close());
   $("#newDiscussion").addEventListener("click", openCreateDiscussion);
+  $("#cancelDiscussion").addEventListener("click", cancelActiveDiscussion);
   $("#manageAIProviders").addEventListener("click", openAIProviderDialog);
   $("#closeCreateDiscussion").addEventListener("click", () => $("#createDiscussionDialog").close());
   $("#cancelCreateDiscussion").addEventListener("click", () => $("#createDiscussionDialog").close());
