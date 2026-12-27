@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "desktop-app/**"
+      - "server/**"
+      - "tests/**"
       - "package.json"
       - ".github/workflows/desktop-release.yml"
   workflow_dispatch:
@@ -29,6 +31,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $files = @(
+            "desktop-app/agent-discussions.cjs",
+            "tests/agent-discussions.test.cjs",
             "desktop-app/workspace.cjs",
             "desktop-app/workspace-search.cjs",
             "tests/workspace.test.cjs",
@@ -41,6 +45,9 @@ jobs:
             "tests/media-tools.test.cjs",
             "desktop-app/scene3d-tools.cjs",
             "tests/scene3d-tools.test.cjs",
+            "server/catalog.mjs",
+            "server/store.mjs",
+            "server/providers.mjs",
             "desktop-app/blender-module.cjs",
             "tests/blender-module.test.cjs",
             "desktop-app/main.cjs",
@@ -60,20 +67,22 @@ jobs:
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.6.0
-          name: PlumeCoreAI Desktop v0.6.0
+          tag: desktop-v0.7.0
+          name: PlumeCoreAI Desktop v0.7.0
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
+
+            新增：AI 討論室可保存 2–10 個獨立席位。每個席位可選供應商與模型，同一連線或模型可重複使用；流程為獨立提案、交叉審查與投票、主持代理整理決議。支援使用者手動建立討論串，也允許主代理依照使用者設定的預設席位召集討論。API Key 沿用本機加密保險庫，不會放入討論紀錄。每次開始討論都會列出席位並要求原生授權；10 個席位最多約 21 次模型呼叫，可能產生 API 費用。
 
             新增：任務中心會保存 AI 任務、階段、進度、工具呼叫及操作檔案，並在程式重新啟動時將未完成任務標記為中斷。project_search 可跨檔案搜尋文字、函式及引用位置。
 
             新增：3D 影片工坊為可選裝模組。使用者自行選擇安裝資料夾後，才會從 Blender 官方建置伺服器下載 Blender 4.5.18 Windows x64；安裝前先取得 SHA-256、檢查下載檔案完整性與磁碟空間，並檢查 ZIP 路徑後才解壓。Blender 不包含在 PlumeCoreAI 安裝包中，可獨立移除。
 
-            新增：AI 可使用受限制的 3D 場景 JSON 指令建立幾何物件、3D 文字、材質、相機、燈光及關鍵影格動畫，經使用者授權後以 Blender 背景算圖輸出 MP4，並保存可編輯的 .blend 專案。不可執行 AI 產生的 Python 腳本。最高 1920×1080、30 FPS、360 格、80 個物件。
+            新增：AI 可使用受限制的 3D 場景 JSON 指令建立幾何物件、3D 文字、材質、相機、燈光及關鍵影格動畫，經使用者授權後以 Blender 背景算圖輸出 MP4，並保存可編輯的 .blend 專案。不可執行 AI 產生的 Python 腳本。預設草稿品質為 854×480、24 FPS、8 samples、最多 120 格與 30 個物件，並限制使用 2 個算圖執行緒；可手動選擇標準或高品質。
 
             延續：PNG／WebM 文字素材工具、向量路徑、圖片／影片／音訊預覽、逐檔審查、備份／還原、本機 Ollama、桌面截圖與操作權限。
 
-            限制：3D 算圖可能大量使用 CPU／GPU 與磁碟空間，使用者需自行選擇是否安裝及何時授權算圖。Ollama 和模型權重仍不包含在安裝檔。Windows 安裝程式未簽章。完整自動測試通過後才會發布。
+            限制：3D 算圖仍可能使用大量 CPU／GPU 與磁碟空間；低資源草稿模式僅限制解析度、取樣、物件數和算圖執行緒，不能保證所有電腦都完全安靜。使用者需自行選擇是否安裝及何時授權算圖。Ollama 和模型權重仍不包含在安裝檔。Windows 安裝程式未簽章。完整自動測試通過後才會發布。
           artifacts: release/*.exe
           allowUpdates: true
           replacesArtifacts: true
