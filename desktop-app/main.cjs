@@ -176,11 +176,10 @@ async function runProjectCommand(args) {
   const definition = commands[program];
   if (!definition) throw new Error("不允許執行這個程式。");
   const commandArgs = Array.isArray(args.args) ? args.args.map(value => String(value)) : [];
-  const blockedCharacters = ["\0", "\r", "\n", "\"", "&", "|", "<", ">", "^", "%", "!", ";", String.fromCharCode(96)];
+  const blockedCharacters = [String.fromCharCode(0), String.fromCharCode(13), String.fromCharCode(10), "\"", "&", "|", "<", ">", "^", "%", "!", ";", String.fromCharCode(96)];
   const unsafe = commandArgs.some(value =>
     value.length > 1000 || blockedCharacters.some(character => value.includes(character))
-  );
-  if (commandArgs.length > 24 || unsafe) {
+  );  if (commandArgs.length > 24 || unsafe) {
     throw new Error("命令參數含有不允許的字元或超過限制。請使用單一程式與一般參數，不可串接命令。");
   }
   const cwdPath = await resolveWorkspacePath(store.settings.workspacePath, args.cwd || ".");
