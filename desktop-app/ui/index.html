@@ -76,7 +76,10 @@
       <div class="setting-hint">預設 http://127.0.0.1:11434。為保護本機資料，只允許本機網址。</div>
       <label>預設模型<select id="settingsModel"></select></label>
       <button id="testOllama" type="button" class="secondary-button">測試連線與重新讀取模型</button>
+      <button id="testToolCalling" type="button" class="secondary-button">測試模型工具呼叫能力</button>
+      <div class="setting-hint">專案檔案建立與修改依賴模型的工具呼叫能力。此測試只呼叫一個無副作用的測試工具，不會存取檔案或操作電腦。</div>
       <div id="settingsStatus" class="setting-status"></div>
+      <div id="toolCallingStatus" class="setting-status"></div>
     </section>
     <section class="setting-section">
       <h3>電腦操作與權限</h3>
