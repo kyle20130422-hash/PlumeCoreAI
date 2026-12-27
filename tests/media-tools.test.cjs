@@ -1,0 +1,42 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { validateMediaSpec } = require("../desktop-app/media-tools.cjs");
+
+test("validates and normalizes a PNG image instruction", () => {
+  const spec = validateMediaSpec("image", {
+    path: "assets/poster",
+    width: 1280,
+    height: 720,
+    background: "#172033",
+    elements: [{ type: "text", x: 80, y: 90, width: 800, height: 100, text: "Hello", fill: "#ffffff" }]
+  });
+  assert.equal(spec.path, "assets/poster.png");
+  assert.equal(spec.kind, "image");
+  assert.equal(spec.elements[0].fontFamily, "Segoe UI");
+});
+
+test("requires the correct output extension and blocks traversal", () => {
+  assert.throws(() => validateMediaSpec("image", { path: "../outside.png" }), /相對路徑|不允許/);
+  assert.throws(() => validateMediaSpec("image", { path: "assets/movie.webm" }), /副檔名/);
+  assert.throws(() => validateMediaSpec("video", { path: "C:/outside.webm" }), /相對路徑/);
+});
+
+test("rejects oversized canvases and unsupported element types", () => {
+  assert.throws(() => validateMediaSpec("image", { path: "a.png", width: 2048, height: 2048, elements: [] }), /像素總量/);
+  assert.throws(() => validateMediaSpec("image", { path: "a.png", elements: [{ type: "script" }] }), /不支援/);
+});
+
+test("validates animated WebM settings and motion ranges", () => {
+  const spec = validateMediaSpec("video", {
+    path: "generated/intro.webm",
+    width: 1280,
+    height: 720,
+    fps: 24,
+    duration: 6,
+    elements: [{ type: "circle", x: 10, y: 10, width: 100, height: 100, motion: { from: { x: 10 }, to: { x: 800 }, easing: "ease-in-out" } }]
+  });
+  assert.equal(spec.fps, 24);
+  assert.equal(spec.elements[0].motion.to.x, 800);
+  assert.throws(() => validateMediaSpec("video", { path: "a.webm", duration: 30, elements: [] }), /duration/);
+  assert.throws(() => validateMediaSpec("video", { path: "a.webm", elements: [{ type: "rect", motion: { to: { opacity: 2 } } }] }), /motion.to.opacity/);
+});
