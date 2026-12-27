@@ -948,13 +948,6 @@ function renderProviderCatalog() {
   const select = $("#aiProviderType");
   select.replaceChildren();
   state.providerCatalog.forEach(provider => select.append(new Option(provider.name, provider.id)));
-  select.addEventListener("change", () => {
-    const provider = state.providerCatalog.find(item => item.id === select.value);
-    if (provider) $("#aiProviderBaseUrl").value = provider.baseUrl;
-    $("#aiProviderKey").value = "";
-    $("#aiProviderModel").value = "";
-    $("#aiProviderModelOptions").replaceChildren();
-  });
 }
 
 async function openAIProviderDialog() {
