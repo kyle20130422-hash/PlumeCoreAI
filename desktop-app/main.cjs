@@ -276,6 +276,108 @@ async function createMediaArtifact(toolName, args) {
   };
 }
 
+async function create3DVideoArtifact(args) {
+  const spec = validate3DScene(args || {});
+  const blenderExe = String(store.settings.threeDEnginePath || "");
+  if (!blenderExe) throw new Error("尚未安裝 3D 影片引擎。請先開啟「3D 影片工坊」，自行選擇是否安裝 Blender。");
+  await fs.access(blenderExe);
+  const target = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  const projectTarget = target.slice(0, -path.extname(target).length) + ".blend";
+  const existingVideo = await fs.lstat(target).catch(error => error.code === "ENOENT" ? null : Promise.reject(error));
+  const existingProject = await fs.lstat(projectTarget).catch(error => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (existingVideo || existingProject) throw new Error("輸出影片或 .blend 專案已存在，為避免覆寫，請改用另一個輸出路徑。");
+
+  const duration = (spec.frameEnd - spec.frameStart + 1) / spec.fps;
+  const allowed = await requestApproval(
+    "允許製作 3D 影片？",
+    "PlumeCoreAI 想啟動 Blender 離線算圖：" + spec.path,
+    "Blender：" + BLENDER_VERSION +
+      "\n畫面：" + spec.width + " × " + spec.height +
+      "\n影格：" + (spec.frameEnd - spec.frameStart + 1) + " 格 · " + spec.fps + " FPS · 約 " + duration.toFixed(1) + " 秒" +
+      "\n物件：" + spec.objects.length + " 個 · 燈光：" + spec.lights.length + " 盞" +
+      "\n會輸出 MP4 影片及可繼續編輯的 .blend 專案。3D 算圖可能大量使用 CPU／GPU 與磁碟空間。"
+  );
+  if (!allowed) return { content: "使用者拒絕製作 3D 影片，沒有建立任何檔案。", images: [] };
+
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const tempRoot = await fs.mkdtemp(path.join(app.getPath("temp"), "plumecoreai-3d-"));
+  const specPath = path.join(tempRoot, "scene.json");
+  const tempVideo = path.join(tempRoot, "render.mp4");
+  const tempProject = path.join(tempRoot, "scene.blend");
+  try {
+    await fs.writeFile(specPath, JSON.stringify(spec), { encoding: "utf8", flag: "wx" });
+    emitAgentEvent({ type: "3d-render-progress", percent: 1, text: "已啟動 Blender，正在建立 3D 場景…" });
+    const result = await new Promise((resolve, reject) => {
+      const child = spawn(blenderExe, [
+        "--background",
+        "--python-exit-code", "1",
+        "--python", path.join(__dirname, "blender-render.py"),
+        "--", "--spec", specPath, "--output", tempVideo, "--project", tempProject
+      ], {
+        windowsHide: true,
+        shell: false,
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let stdout = "", stderr = "", settled = false, timedOut = false;
+      const append = (value, chunk) => (value + chunk.toString("utf8")).slice(-12000);
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        child.kill();
+      }, 30 * 60 * 1000);
+      child.stdout.on("data", chunk => {
+        stdout = append(stdout, chunk);
+        const lines = chunk.toString("utf8").split(/\r?\n/);
+        for (const line of lines) {
+          const match = line.match(/PCA_PROGRESS:(\d+)\/(\d+)/);
+          if (!match) continue;
+          const percent = Math.min(99, Math.round(Number(match[1]) / Math.max(1, Number(match[2])) * 100));
+          emitAgentEvent({ type: "3d-render-progress", percent, text: "Blender 正在算圖：" + match[1] + " / " + match[2] + " 格" });
+        }
+      });
+      child.stderr.on("data", chunk => { stderr = append(stderr, chunk); });
+      child.once("error", error => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        reject(new Error("無法啟動 Blender：" + error.message));
+      });
+      child.once("close", code => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (timedOut) return reject(new Error("3D 算圖超過 30 分鐘，Blender 已停止。"));
+        if (code !== 0) return reject(new Error("Blender 算圖失敗（結束代碼 " + code + "）。\n" + (stderr || stdout).slice(-5000)));
+        resolve({ stdout, stderr });
+      });
+    });
+
+    const videoInfo = await fs.stat(tempVideo).catch(() => null);
+    const projectInfo = await fs.stat(tempProject).catch(() => null);
+    if (!videoInfo?.size || !projectInfo?.size) {
+      throw new Error("Blender 已結束，但沒有產生完整的 MP4 或 .blend 專案。\n" + (result.stderr || result.stdout).slice(-3000));
+    }
+    const approvedVideo = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+    const approvedProject = approvedVideo.slice(0, -path.extname(approvedVideo).length) + ".blend";
+    await fs.copyFile(tempVideo, approvedVideo, require("node:fs").constants.COPYFILE_EXCL);
+    try {
+      await fs.copyFile(tempProject, approvedProject, require("node:fs").constants.COPYFILE_EXCL);
+    } catch (error) {
+      await fs.rm(approvedVideo, { force: true }).catch(() => {});
+      throw error;
+    }
+    const relativeVideo = relativePathForDisplay(store.settings.workspacePath, approvedVideo).split(path.sep).join("/");
+    const relativeProject = relativePathForDisplay(store.settings.workspacePath, approvedProject).split(path.sep).join("/");
+    emitAgentEvent({ type: "media-created", kind: "3d-video", path: relativeVideo, bytes: videoInfo.size });
+    emitAgentEvent({ type: "media-created", kind: "3d-project", path: relativeProject, bytes: projectInfo.size });
+    return {
+      content: "3D 影片已成功輸出：" + relativeVideo + "（" + videoInfo.size + " bytes）。同時保存可繼續編輯的 Blender 專案：" + relativeProject + "。你可以在「專案檔案」預覽 MP4，並用 Blender 開啟 .blend。",
+      images: []
+    };
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "project_tree", description: "掃描目前選定專案的檔案結構，略過 .git、node_modules、dist、build 等大型產物資料夾。程式開發任務開始時先使用。", parameters: { type: "object", properties: {}, required: [] } } },
   { type: "function", function: { name: "file_list", description: "列出專案工作區指定資料夾中的檔案與子資料夾。可使用相對路徑或工作區內的絕對路徑。", parameters: { type: "object", properties: { path: { type: "string" } }, required: [] } } },
@@ -400,7 +502,7 @@ async function executeTool(name, args, conversationId = "") {
     return { content: "使用者目前已在設定中停用電腦操作權限。", images: [] };
   }
 
-  if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});
+  if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});\n  if (name === "media_create_3d_video") return await create3DVideoArtifact(args || {});
 
   if (name === "computer_capture_screen") {
     const allowed = await requestApproval("允許截取桌面畫面？", "PlumeCoreAI 想查看目前主要螢幕。", "截圖會傳送給目前使用的本機 Ollama 模型，以便它理解畫面。");
