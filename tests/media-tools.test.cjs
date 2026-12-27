@@ -75,3 +75,16 @@ test("text media commands cannot invoke arbitrary tools or execute code", () => 
   assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]process.exit() [[/PLUME_MEDIA_COMMAND]]'), /有效 JSON/);
   assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]{"tool":"media_create_video","args":{}}'), /完整/);
 });
+
+
+test("supports safe vector paths and blocks unsupported SVG commands", () => {
+  const spec = validateMediaSpec("image", {
+    path: "assets/character.png",
+    elements: [{ type: "path", pathData: "M 10 10 C 20 0 40 0 50 10 Q 60 20 50 30 L 10 30 Z", fill: "#ffffff" }]
+  });
+  assert.equal(spec.elements[0].pathData.startsWith("M"), true);
+  assert.throws(() => validateMediaSpec("image", {
+    path: "assets/unsafe.png",
+    elements: [{ type: "path", pathData: "M 0 0 A 10 10 0 0 0 20 20" }]
+  }), /M\/L\/H\/V\/C\/Q\/Z/);
+});
