@@ -847,6 +847,29 @@ function renderDiscussionDetail(discussion) {
     chip.append(name, model);
     participants.append(chip);
   });
+  const voteSummary = discussion.voteSummary || {};
+  const voteHost = $("#discussionVoteSummary");
+  voteHost.replaceChildren();
+  $("#discussionVoteMeta").textContent = "已提交 " + Number(voteSummary.submitted || 0) +
+    " 份審查；成功解析 " + Number(voteSummary.parsed || 0) + " 票" +
+    (voteSummary.unparsed ? "；" + voteSummary.unparsed + " 票格式無法辨識" : "");
+  (voteSummary.counts || []).forEach(vote => {
+    const item = document.createElement("div");
+    item.className = "discussion-vote-item";
+    const label = document.createElement("strong");
+    label.textContent = vote.label;
+    const count = document.createElement("span");
+    count.textContent = vote.count + " 票";
+    item.append(label, count);
+    voteHost.append(item);
+  });
+  if (!voteHost.childElementCount) {
+    const emptyVote = document.createElement("small");
+    emptyVote.className = "discussion-vote-empty";
+    emptyVote.textContent = "尚無可辨識的投票結果。";
+    voteHost.append(emptyVote);
+  }
+
   const messages = $("#discussionMessages");
   messages.replaceChildren();
   (discussion.messages || []).forEach(message => {
