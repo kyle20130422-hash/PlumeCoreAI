@@ -1293,7 +1293,8 @@ function bind() {
       else state.discussions.unshift(event.discussion);
       state.discussions = state.discussions.slice(0, 80);
       $("#discussionCount").textContent = String(state.discussions.length);
-      if (!state.selectedDiscussionId) state.selectedDiscussionId = event.discussion.id;
+      if (event.discussion.status === "queued" || event.discussion.status === "running") state.selectedDiscussionId = event.discussion.id;
+      else if (!state.selectedDiscussionId) state.selectedDiscussionId = event.discussion.id;
       if ($("#discussionDialog").open) {
         renderDiscussionList();
         if (state.selectedDiscussionId === event.discussion.id) renderDiscussionDetail(event.discussion);
