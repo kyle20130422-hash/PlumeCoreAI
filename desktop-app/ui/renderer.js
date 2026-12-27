@@ -1134,6 +1134,7 @@ async function refresh3DEngineStatus() {
 
 async function open3DStudio() {
   await refresh3DEngineStatus();
+  $("#threeDQuality").value = state.settings.threeDQuality || "draft";
   $("#threeDStudioDialog").showModal();
 }
 
@@ -1234,6 +1235,14 @@ function bind() {
   $("#install3DEngine").addEventListener("click", install3DEngine);
   $("#remove3DEngine").addEventListener("click", remove3DEngine);
   $("#open3DEngine").addEventListener("click", open3DEngine);
+  $("#threeDQuality").addEventListener("change", async event => {
+    try {
+      state.settings = await window.plume.updateSettings({ threeDQuality: event.target.value });
+      showToast("3D 算圖品質已更新。");
+    } catch (error) {
+      showToast(error.message || "無法儲存 3D 品質設定。", true);
+    }
+  });
   $("#insert3DPrompt").addEventListener("click", () => {
     $("#threeDStudioDialog").close();
     $("#prompt").value = "請製作一段 5 秒的 3D 動畫：一顆金屬藍色球體在深藍色舞台上由左向右移動並旋轉，搭配柔和面積燈光與慢速鏡頭推近。輸出到 generated/3d-orb.mp4，並保留可編輯的 Blender 專案。";
