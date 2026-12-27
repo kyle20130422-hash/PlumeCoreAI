@@ -26,22 +26,26 @@ jobs:
         run: npm install
       - name: Validate desktop source
         run: |
+          node --check desktop-app/workspace.cjs
+          node --check tests/workspace.test.cjs
           node --check desktop-app/main.cjs
           node --check desktop-app/preload.cjs
           node --check desktop-app/ui/renderer.js
+          npm test
+          npm run check
       - name: Build Windows installer
         run: npm run desktop:dist
       - name: Publish desktop installer
         uses: ncipollo/release-action@v1
         with:
-          tag: desktop-v0.1.0
-          name: PlumeCoreAI Desktop v0.1.0
+          tag: desktop-v0.2.0
+          name: PlumeCoreAI Desktop v0.2.0
           body: |
             PlumeCoreAI 原生 Windows 桌面版測試版本。
 
-            功能：本機 Ollama、對話紀錄、長期記憶、桌面截圖、逐次授權的滑鼠鍵盤操作、應用程式啟動與工作區檔案操作。
+            功能：Codex 式專案代理流程、專案結構分析、工作區檔案建立與修改、專案命令／測試執行（逐次授權）、本機 Ollama、聊天紀錄與長期記憶。
 
-            注意：模型執行電腦操作前會顯示授權視窗。Ollama 與模型權重不包含在安裝檔。
+            安全：只能操作使用者選定的專案資料夾；每次寫入檔案或執行命令都會顯示內容並要求授權。Ollama 與模型權重不包含在安裝檔。
           artifacts: release/*.exe
           allowUpdates: true
           replacesArtifacts: true
