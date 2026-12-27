@@ -102,7 +102,6 @@ async function applyWorkspaceChange(change, backupDirectory) {
     path: change.path,
     beforeHash: change.baseHash,
     afterHash: change.afterHash,
-    beforeContent: change.beforeContent,
     backupPath,
     action: change.action,
     appliedAt: new Date().toISOString(),
