@@ -2,8 +2,9 @@
 
 PlumeCoreAI Desktop is a native Windows coding agent built around a Codex-style project workflow.
 
-## Version 0.7.0
+## Version 0.7.1
 
+- **Project Notebook:** each selected project has its own persistent shared notebook. All discussion agents receive the current notes as context; agents may save only durable project facts, decisions and constraints using a dedicated note marker. Duplicate notes are ignored. Users can add, edit and delete notes in the notebook UI.
 - **Multi-agent Discussion Room:** create persistent discussion threads with 2–10 independent AI seats. Each seat can use a different provider/model; the same saved connection or exact model may be selected more than once and still counts as a distinct seat. The workflow runs independent proposals, cross-review, explicit per-seat voting, and a moderator synthesis. The assistant can also start a thread through its `discussion_create_thread` tool when the user asks for multiple perspectives. Every start requires a native confirmation; a 10-seat thread can make up to 21 model calls and incur API charges. An active thread can be stopped; completed messages are retained.
 - Manage OpenAI, OpenRouter, Google Gemini, Anthropic, Groq, Ollama and custom OpenAI-compatible profiles in the desktop app. API keys are encrypted locally with AES-256-GCM and are never included in discussion messages or returned to the renderer after saving.
 - Select a project folder directly from the main window.
