@@ -298,6 +298,7 @@ function bind() {
   $("#testOllama").addEventListener("click", testOllama);
   $("#saveSettings").addEventListener("click", saveSettings);
   $("#chooseWorkspace").addEventListener("click", chooseWorkspace);
+  $("#chooseWorkspaceTop").addEventListener("click", chooseWorkspace);
   $("#openDataFolder").addEventListener("click", () => window.plume.openDataFolder());
   $("#openDataFolderFromSettings").addEventListener("click", () => window.plume.openDataFolder());
   $("#openMemoryFromSettings").addEventListener("click", async () => { $("#settingsDialog").close(); await renderMemory(); $("#memoryDialog").showModal(); });
@@ -307,14 +308,17 @@ function bind() {
     if (event.type === "thinking") setActivity(event.text);
     else if (event.type === "tool") {
       const labels = {
+        project_tree: "正在分析專案結構…",
+        file_list: "正在列出專案檔案…",
+        file_read: "正在讀取專案檔案…",
+        file_write: "正在請求建立或覆寫檔案…",
+        file_edit: "正在請求修改專案檔案…",
+        project_run_command: "正在請求執行專案命令…",
         computer_capture_screen: "正在請求桌面截圖授權…",
         computer_open_app: "正在請求開啟應用程式授權…",
         computer_click: "正在請求滑鼠點擊授權…",
         computer_type_text: "正在請求輸入文字授權…",
         computer_keypress: "正在請求鍵盤操作授權…",
-        file_list: "正在列出工作區檔案…",
-        file_read: "正在請求讀取檔案授權…",
-        file_write: "正在請求寫入檔案授權…",
         memory_save: "正在請求保存長期記憶…",
         memory_search: "正在搜尋長期記憶…"
       };
@@ -335,7 +339,7 @@ async function boot() {
   state.conversations = data.conversations || [];
   state.memories = data.memories || [];
   state.models = data.models || [];
-  $("#versionLabel").textContent = "桌面版 " + (data.version || "0.1.0");
+  $("#versionLabel").textContent = "桌面版 " + (data.version || "0.2.0");
   $("#memoryCount").textContent = String(state.memories.length);
   renderModels();
   renderWorkspace();
