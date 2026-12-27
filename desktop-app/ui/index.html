@@ -273,9 +273,9 @@
     </div>
     <div id="threeDEngineMessage" class="engine-message">此模組不包含在 PlumeCoreAI 安裝程式內。只有按下安裝並選擇位置後才會下載；安裝前會檢查官方 SHA-256 與磁碟空間。</div>
     <label class="discussion-form-label quality-select-row">預設算圖品質
-      <select id="threeDQuality"><option value="draft">草稿（低資源：854×480、2 執行緒）</option><option value="standard">標準（1280×720、4 執行緒）</option><option value="high">高品質（1920×1080、8 執行緒）</option></select>
+      <select id="threeDQuality"><option value="draft">草稿（快速實心預覽：854×480、Workbench、2 執行緒）</option><option value="standard">標準（1280×720、EEVEE、4 執行緒）</option><option value="high">高品質（1920×1080、EEVEE、8 執行緒）</option></select>
     </label>
-    <div class="setting-hint">建議先用草稿品質查看構圖與動作；確認後再提高品質。草稿模式限制執行緒數，但仍可能造成 CPU 負載。</div>
+    <div class="setting-hint">建議先用草稿品質查看構圖與動作；它使用 Workbench 實心著色與材質色，不呈現完整金屬／粗糙度等 PBR 效果。確認後再切換 EEVEE 標準或高品質。草稿模式減少算圖負載，但仍可能造成 CPU／GPU 負載，無法保證電腦完全安靜。</div>
     <div class="engine-feature-grid">
       <div><strong>3D 場景</strong><small>幾何物件、3D 文字、材質、燈光與相機</small></div>
       <div><strong>動畫</strong><small>位置、旋轉、縮放關鍵影格</small></div>
