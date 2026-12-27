@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const {
   stageWorkspaceChange,
+  stageWorkspaceDeletion,
   applyWorkspaceChange,
   revertWorkspaceChange
 } = require("../desktop-app/change-review.cjs");
@@ -105,4 +106,55 @@ test("refuses rollback when a file has been edited after accepting a change", as
   await fs.writeFile(path.join(root, "app.js"), "changed again", "utf8");
   await assert.rejects(revertWorkspaceChange(history), /套用後又被修改/);
   assert.equal(await fs.readFile(path.join(root, "app.js"), "utf8"), "changed again");
+});
+
+
+test("stages file deletion without removing the file before acceptance", async t => {
+  const root = await makeWorkspace(t);
+  const pending = [];
+  const target = path.join(root, "remove-me.txt");
+  await fs.writeFile(target, "important content", "utf8");
+  const staged = await stageWorkspaceDeletion(root, pending, "remove-me.txt");
+  assert.equal(staged.change.action, "deleted");
+  assert.equal(staged.change.afterContent, null);
+  assert.equal(await fs.readFile(target, "utf8"), "important content");
+});
+
+test("cancels a new-file draft when that proposed file is deleted", async t => {
+  const root = await makeWorkspace(t);
+  const pending = [];
+  await stageWorkspaceChange(root, pending, "new.txt", "draft");
+  const result = await stageWorkspaceDeletion(root, pending, "new.txt");
+  assert.equal(result.removedAsNoop, true);
+  assert.equal(pending.length, 0);
+  await assert.rejects(fs.stat(path.join(root, "new.txt")), { code: "ENOENT" });
+});
+
+test("accepts deletion with backup and restores the deleted file", async t => {
+  const root = await makeWorkspace(t);
+  const data = await fs.mkdtemp(path.join(os.tmpdir(), "plumecoreai-backups-"));
+  t.after(() => fs.rm(data, { recursive: true, force: true }));
+  const target = path.join(root, "remove-me.txt");
+  await fs.writeFile(target, "preserve this", "utf8");
+  const pending = [];
+  const staged = await stageWorkspaceDeletion(root, pending, "remove-me.txt");
+  const history = await applyWorkspaceChange(staged.change, data);
+  await assert.rejects(fs.stat(target), { code: "ENOENT" });
+  assert.equal(await fs.readFile(history.backupPath, "utf8"), "preserve this");
+  const result = await revertWorkspaceChange(history);
+  assert.equal(result.deletedCreatedFile, false);
+  assert.equal(await fs.readFile(target, "utf8"), "preserve this");
+});
+
+test("refuses deletion if the original file changes after the proposal", async t => {
+  const root = await makeWorkspace(t);
+  const data = await fs.mkdtemp(path.join(os.tmpdir(), "plumecoreai-backups-"));
+  t.after(() => fs.rm(data, { recursive: true, force: true }));
+  const target = path.join(root, "remove-me.txt");
+  await fs.writeFile(target, "before", "utf8");
+  const pending = [];
+  const staged = await stageWorkspaceDeletion(root, pending, "remove-me.txt");
+  await fs.writeFile(target, "newer content", "utf8");
+  await assert.rejects(applyWorkspaceChange(staged.change, data), /已在審查期間被修改/);
+  assert.equal(await fs.readFile(target, "utf8"), "newer content");
 });
