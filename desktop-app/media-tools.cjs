@@ -117,7 +117,7 @@ function parseMediaTextCommand(text) {
     throw new Error("素材指令區塊必須包含有效 JSON。");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("素材指令必須是 JSON 物件。");
-  if (!["media_create_image", "media_create_video"].includes(parsed.tool)) {
+  if (!["media_create_image", "media_create_video", "media_create_3d_video"].includes(parsed.tool)) {
     throw new Error("文字素材指令只允許 media_create_image 或 media_create_video。");
   }
   if (!parsed.args || typeof parsed.args !== "object" || Array.isArray(parsed.args)) {
