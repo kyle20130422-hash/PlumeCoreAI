@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, pendingImage: "", busy: false, review: { pending: [], history: [] } };
+const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
 let toastTimer;
 
 function showToast(message, error = false) {
@@ -298,6 +298,145 @@ async function addMemory() {
   showToast("已保存長期記憶。");
 }
 
+function browserParentPath(currentPath) {
+  const normalized = String(currentPath || ".").replace(/\\/g, "/").replace(/\/$/, "");
+  if (!normalized || normalized === ".") return ".";
+  const index = normalized.lastIndexOf("/");
+  return index < 0 ? "." : normalized.slice(0, index) || ".";
+}
+
+function renderFileBrowserBreadcrumbs(currentPath) {
+  const host = $("#fileBrowserBreadcrumbs");
+  host.replaceChildren();
+  const root = document.createElement("button");
+  root.type = "button";
+  root.textContent = "工作區";
+  root.addEventListener("click", () => loadWorkspaceFolder("."));
+  host.append(root);
+  const parts = String(currentPath || ".").replace(/\\/g, "/").split("/").filter(x => x && x !== ".");
+  let accumulated = "";
+  parts.forEach(part => {
+    const separator = document.createElement("span");
+    separator.textContent = "/";
+    separator.className = "breadcrumb-separator";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = part;
+    accumulated = accumulated ? accumulated + "/" + part : part;
+    const target = accumulated;
+    button.addEventListener("click", () => loadWorkspaceFolder(target));
+    host.append(separator, button);
+  });
+  $("#fileBrowserUp").disabled = !parts.length;
+}
+
+function renderFileBrowserItems(items) {
+  const host = $("#fileBrowserItems");
+  host.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "browser-empty";
+    empty.textContent = "這個資料夾是空的。";
+    host.append(empty);
+    return;
+  }
+  items.forEach(item => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "browser-entry" + (item.type === "directory" ? " folder" : " file") +
+      (state.browserSelection === item.path ? " selected" : "");
+    if (item.type === "symlink" || item.type === "other") {
+      button.disabled = true;
+      button.title = item.type === "symlink" ? "為安全起見，不在檔案瀏覽器中開啟符號連結。" : "不支援的檔案類型。";
+    }
+    const glyph = document.createElement("span");
+    glyph.className = "browser-entry-icon";
+    glyph.textContent = item.type === "directory" ? "▸" : item.type === "file" ? "▤" : item.type === "symlink" ? "↗" : "·";
+    const main = document.createElement("span");
+    main.className = "browser-entry-main";
+    const name = document.createElement("strong");
+    name.textContent = item.name;
+    const detail = document.createElement("small");
+    detail.textContent = item.type === "directory" ? "資料夾" : item.size === null ? (item.type === "symlink" ? "符號連結" : "不支援") : formatSize(item.size);
+    main.append(name, detail);
+    button.append(glyph, main);
+    if (item.pendingAction) {
+      const pending = document.createElement("span");
+      pending.className = "browser-pending-tag";
+      pending.textContent = item.pendingAction === "deleted" ? "待刪除" : "待修改";
+      button.append(pending);
+    }
+    button.addEventListener("click", async () => {
+      if (item.type === "directory") {
+        await loadWorkspaceFolder(item.path);
+      } else if (item.type === "file") {
+        state.browserSelection = item.path;
+        renderFileBrowserItems(items);
+        await previewWorkspaceFile(item);
+      }
+    });
+    host.append(button);
+  });
+}
+
+async function loadWorkspaceFolder(requestedPath) {
+  $("#fileBrowserStatus").textContent = "正在讀取…";
+  $("#fileBrowserItems").replaceChildren();
+  try {
+    const listing = await window.plume.listWorkspaceDirectory(requestedPath || ".");
+    state.browserPath = listing.path || ".";
+    $("#fileBrowserRoot").textContent = listing.workspaceRoot || state.settings.workspacePath || "";
+    renderFileBrowserBreadcrumbs(state.browserPath);
+    renderFileBrowserItems(listing.items || []);
+    $("#fileBrowserStatus").textContent = listing.truncated
+      ? "顯示前 250 個項目（共 " + listing.total + " 個）"
+      : (listing.total || 0) + " 個項目";
+    if (state.browserSelection && !listing.items.some(item => item.path === state.browserSelection)) {
+      state.browserSelection = "";
+      $("#filePreviewTitle").textContent = "選取文字檔以預覽";
+      $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔，最大 500 KB";
+      $("#filePreviewContent").textContent = "從左側選取檔案，這裡會顯示目前磁碟中的內容。";
+      $("#filePreviewNotice").hidden = true;
+    }
+  } catch (error) {
+    $("#fileBrowserStatus").textContent = "讀取失敗";
+    showToast(error.message || "無法讀取專案資料夾。", true);
+  }
+}
+
+async function previewWorkspaceFile(item) {
+  $("#filePreviewTitle").textContent = item.path;
+  $("#filePreviewMeta").textContent = "正在讀取檔案…";
+  $("#filePreviewContent").textContent = "";
+  $("#filePreviewNotice").hidden = true;
+  try {
+    const file = await window.plume.readWorkspaceFile(item.path);
+    $("#filePreviewMeta").textContent = formatSize(file.bytes) + (file.truncated ? " · 內容已截斷" : "");
+    $("#filePreviewContent").textContent = file.content;
+    if (file.pendingMessage) {
+      $("#filePreviewNotice").textContent = file.pendingMessage;
+      $("#filePreviewNotice").hidden = false;
+    }
+    if (file.truncated) {
+      $("#filePreviewNotice").textContent = (file.pendingMessage ? file.pendingMessage + " " : "") + "檔案超過預覽字元上限，目前只顯示前 100,000 個字元。";
+      $("#filePreviewNotice").hidden = false;
+    }
+  } catch (error) {
+    $("#filePreviewMeta").textContent = "無法預覽";
+    $("#filePreviewContent").textContent = error.message || "讀取檔案失敗。";
+  }
+}
+
+async function openFileBrowser() {
+  state.browserSelection = "";
+  $("#filePreviewTitle").textContent = "選取文字檔以預覽";
+  $("#filePreviewMeta").textContent = "支援 UTF-8 文字檔，最大 500 KB";
+  $("#filePreviewContent").textContent = "從左側選取檔案，這裡會顯示目前磁碟中的內容。";
+  $("#filePreviewNotice").hidden = true;
+  await loadWorkspaceFolder(".");
+  $("#fileBrowserDialog").showModal();
+}
+
 function buildDiffRows(beforeContent, afterContent) {
   const before = beforeContent === null ? [] : String(beforeContent ?? "").split(/\r?\n/);
   const after = String(afterContent ?? "").split(/\r?\n/);
@@ -396,14 +535,14 @@ async function renderReview() {
     root.textContent = change.workspaceRoot;
     pathBlock.append(path, root);
     const badge = document.createElement("span");
-    badge.className = "review-status " + (change.action === "created" ? "created" : "updated");
-    badge.textContent = change.action === "created" ? "新增檔案" : "修改檔案";
+    badge.className = "review-status " + (change.action === "created" ? "created" : change.action === "deleted" ? "deleted" : "updated");
+    badge.textContent = change.action === "created" ? "新增檔案" : change.action === "deleted" ? "刪除檔案" : "修改檔案";
     header.append(pathBlock, badge);
 
     const meta = document.createElement("div");
     meta.className = "review-meta";
     const beforeSize = change.beforeContent === null ? "不存在" : formatSize(new TextEncoder().encode(change.beforeContent).length);
-    const afterSize = formatSize(new TextEncoder().encode(change.afterContent).length);
+    const afterSize = change.afterContent === null ? "刪除" : formatSize(new TextEncoder().encode(change.afterContent).length);
     meta.textContent = "修改前：" + beforeSize + "　修改後：" + afterSize;
 
     const diffLabel = document.createElement("div");
@@ -429,7 +568,7 @@ async function renderReview() {
     });
     const accept = document.createElement("button");
     accept.className = "primary-button";
-    accept.textContent = "接受並套用";
+    accept.textContent = change.action === "deleted" ? "接受刪除" : "接受並套用";
     accept.addEventListener("click", async () => {
       accept.disabled = true;
       try {
@@ -458,7 +597,7 @@ async function renderReview() {
     path.textContent = entry.path;
     const detail = document.createElement("small");
     const date = entry.appliedAt ? new Date(entry.appliedAt).toLocaleString() : "時間不詳";
-    detail.textContent = (entry.action === "created" ? "建立" : "修改") + " · " + date +
+    detail.textContent = (entry.action === "created" ? "建立" : entry.action === "deleted" ? "刪除" : "修改") + " · " + date +
       (entry.revertedAt ? " · 已還原" : "");
     info.append(path, detail);
     const button = document.createElement("button");
@@ -491,6 +630,10 @@ function bind() {
   $("#newChat").addEventListener("click", newConversation);
   $("#refreshChats").addEventListener("click", refreshConversationList);
   $("#navMemory").addEventListener("click", async () => { await renderMemory(); $("#memoryDialog").showModal(); });
+  $("#navFiles").addEventListener("click", openFileBrowser);
+  $("#closeFileBrowser").addEventListener("click", () => $("#fileBrowserDialog").close());
+  $("#refreshFileBrowser").addEventListener("click", () => loadWorkspaceFolder(state.browserPath));
+  $("#fileBrowserUp").addEventListener("click", () => loadWorkspaceFolder(browserParentPath(state.browserPath)));
   $("#navReview").addEventListener("click", openReview);
   $("#closeReview").addEventListener("click", () => $("#reviewDialog").close());
   $("#navChats").addEventListener("click", () => { $("#prompt").focus(); });
@@ -524,7 +667,8 @@ function bind() {
         file_list: "正在列出專案檔案…",
         file_read: "正在讀取專案檔案…",
         file_write: "正在請求建立或覆寫檔案…",
-        file_edit: "正在請求修改專案檔案…",
+        file_edit: "正在建立專案修改草稿…",
+        file_delete: "正在建立檔案刪除草稿…",
         project_run_command: "正在請求執行專案命令…",
         computer_capture_screen: "正在請求桌面截圖授權…",
         computer_open_app: "正在請求開啟應用程式授權…",
