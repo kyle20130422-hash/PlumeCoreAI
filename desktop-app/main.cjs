@@ -846,7 +846,7 @@ function addProjectNotebookEntry(input) {
   if (!content) throw new Error("筆記內容不可為空。");
   const key = currentProjectNotebookKey();
   const notebook = store.projectNotebooks[key] || { projectPath: store.settings.workspacePath, entries: [] };
-  const normalized = content.toLowerCase().replace(/\\s+/g, " ");
+  const normalized = content.toLowerCase().replace(/\s+/g, " ");
   const duplicate = notebook.entries.find(item => String(item.content || "").toLowerCase().replace(/\\s+/g, " ") === normalized);
   if (duplicate) return { added: false, duplicate: true, entry: duplicate };
   const entry = { id: makeId(), content, source: String(input?.source || "使用者").slice(0, 80), discussionId: String(input?.discussionId || "").slice(0, 80), createdAt: new Date().toISOString() };
@@ -875,12 +875,12 @@ function deleteProjectNotebookEntry(id) {
   return notebook.entries.length !== before;
 }
 function extractProjectNotebookNote(content) {
-  const match = String(content || "").match(/<PROJECT_NOTE>\\s*([\\s\\S]*?)\\s*<\\/PROJECT_NOTE>/i);
+  const match = String(content || "").match(/<PROJECT_NOTE>\s*([\s\S]*?)\s*<\/PROJECT_NOTE>/i);
   return match ? match[1].trim().slice(0, 2000) : "";
 }
 function projectNotebookContext() {
   const notebook = getCurrentProjectNotebook();
-  return notebook.entries.length ? notebook.entries.map((item, index) => (index + 1) + ". " + item.content).join("\\n") : "目前沒有專案筆記。";
+  return notebook.entries.length ? notebook.entries.map((item, index) => (index + 1) + ". " + item.content).join("\n") : "目前沒有專案筆記。";
 }
 async function captureProjectNotebookNote(content, participant, discussion) {
   const note = extractProjectNotebookNote(content);
