@@ -17,7 +17,7 @@ const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, creat
 const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
 const {
   createDiscussionRecord, appendDiscussionMessage, buildProposalPrompt,
-  buildReviewPrompt, buildDecisionPrompt, publicDiscussion
+  buildReviewPrompt, parseDiscussionVote, buildDecisionPrompt, publicDiscussion
 } = require("./agent-discussions.cjs");
 
 const execFileAsync = promisify(execFile);
@@ -952,6 +952,7 @@ async function runDiscussionThread(discussion, modules, signal) {
         buildReviewPrompt(discussion, participant, proposals),
         signal
       );
+      const vote = parseDiscussionVote(content, discussion.participants);
       const message = appendDiscussionMessage(discussion, {
         seatId: participant.seatId,
         seatName: participant.seatName,
@@ -959,7 +960,10 @@ async function runDiscussionThread(discussion, modules, signal) {
         model: participant.model,
         round: "review",
         kind: "review",
-        content
+        content,
+        voteParsed: vote.parsed,
+        voteTargetId: vote.targetId,
+        voteTargetLabel: vote.label
       });
       reviews.push(message);
     } catch (error) {
