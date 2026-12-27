@@ -7,13 +7,14 @@ const { execFile, spawn } = require("node:child_process");
 const { promisify } = require("node:util");
 const {
   resolveWorkspacePath, relativePathForDisplay, listWorkspaceDirectory,
-  listWorkspaceTree, readWorkspaceFile, writeWorkspaceFile, editWorkspaceFile
+  listWorkspaceTree, readWorkspaceFile, readWorkspacePreview, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
+const { validateMediaSpec } = require("./media-tools.cjs");
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 const { stageWorkspaceChange, stageWorkspaceDeletion, applyWorkspaceChange, revertWorkspaceChange } = require("./change-review.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.5.0";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
@@ -153,12 +154,98 @@ async function captureScreenInternal() {
   return { base64: jpeg.toString("base64"), dataUrl: "data:image/jpeg;base64," + jpeg.toString("base64"), width: imageSize.width, height: imageSize.height };
 }
 
+
+async function createMediaArtifact(toolName, args) {
+  const kind = toolName === "media_create_image" ? "image" : "video";
+  const spec = validateMediaSpec(kind, args);
+  const initialTarget = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  await fs.mkdir(path.dirname(initialTarget), { recursive: true });
+  const target = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  const existing = await fs.lstat(target).catch(error => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (existing) throw new Error("目標檔案已存在，為避免覆寫資料，請改用另一個輸出路徑：" + spec.path);
+  const allowed = await requestApproval(
+    kind === "image" ? "允許製作並儲存圖片？" : "允許製作並儲存影片？",
+    "PlumeCoreAI 想產生 " + (kind === "image" ? "PNG 圖片" : "WebM 影片") + "：" + spec.path,
+    "完整路徑：" + target + "\n畫布：" + spec.width + " × " + spec.height +
+      (kind === "video" ? "\n長度：" + spec.duration + " 秒 · " + spec.fps + " FPS" : "") +
+      "\n圖層／元素：" + spec.elements.length +
+      "\n只會建立新檔案，不會覆寫同名檔案。"
+  );
+  if (!allowed) return { content: "使用者拒絕製作素材；沒有建立檔案。", images: [] };
+
+  const renderer = new BrowserWindow({
+    width: Math.min(spec.width, 1024),
+    height: Math.min(spec.height, 720),
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false
+    }
+  });
+  let dataUrl;
+  try {
+    await renderer.loadFile(path.join(__dirname, "media-renderer.html"));
+    const renderSpec = { ...spec };
+    dataUrl = await renderer.webContents.executeJavaScript(
+      "window.plumeRenderMedia(" + JSON.stringify(renderSpec) + ")",
+      true
+    );
+  } finally {
+    if (!renderer.isDestroyed()) renderer.destroy();
+  }
+
+  const expectedMime = kind === "image" ? "image/png" : "video/webm";
+  const match = new RegExp("^data:" + expectedMime.replace("/", "\\/") + ";base64,([A-Za-z0-9+/=]+)$").exec(String(dataUrl || ""));
+  if (!match) throw new Error("素材渲染器沒有回傳有效的 " + expectedMime + " 檔案。");
+  const buffer = Buffer.from(match[1], "base64");
+  const maxBytes = kind === "image" ? 30 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (!buffer.length || buffer.length > maxBytes) throw new Error("產生的素材檔案大小超過安全上限。");
+
+  const finalTarget = await resolveWorkspacePath(store.settings.workspacePath, spec.path);
+  await fs.writeFile(finalTarget, buffer, { flag: "wx" });
+  const relative = relativePathForDisplay(store.settings.workspacePath, finalTarget).split(path.sep).join("/");
+  emitAgentEvent({ type: "media-created", kind, path: relative, bytes: buffer.length });
+  return {
+    content: "已成功製作並儲存 " + (kind === "image" ? "PNG 圖片" : "WebM 影片") +
+      "： " + relative + "（" + buffer.length + " bytes）。你可以在「專案檔案」中直接預覽。檔案只在使用者授權後建立。",
+    images: []
+  };
+}
+
 const TOOL_DEFINITIONS = [
   { type: "function", function: { name: "project_tree", description: "掃描目前選定專案的檔案結構，略過 .git、node_modules、dist、build 等大型產物資料夾。程式開發任務開始時先使用。", parameters: { type: "object", properties: {}, required: [] } } },
   { type: "function", function: { name: "file_list", description: "列出專案工作區指定資料夾中的檔案與子資料夾。可使用相對路徑或工作區內的絕對路徑。", parameters: { type: "object", properties: { path: { type: "string" } }, required: [] } } },
   { type: "function", function: { name: "file_read", description: "讀取目前專案工作區內的 UTF-8 文字檔。只能讀取已選定工作區範圍內的檔案。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "file_write", description: "提出建立新檔案或覆寫檔案的變更草稿。草稿會出現在使用者的變更審查面板；在使用者接受前，絕對不可說檔案已寫入。path 使用相對於專案根目錄的路徑，例如 src/main.js。", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string", maxLength: 150000 } }, required: ["path", "content"] } } },
   { type: "function", function: { name: "file_edit", description: "對既有文字檔提出精確片段替換草稿。預設搜尋內容必須只出現一次；replaceAll=true 才會全部替換。修改只會加入變更審查面板，在使用者接受前不會寫入實際檔案。", parameters: { type: "object", properties: { path: { type: "string" }, search: { type: "string", maxLength: 30000 }, replace: { type: "string", maxLength: 30000 }, replaceAll: { type: "boolean" } }, required: ["path", "search", "replace"] } } },
+  { type: "function", function: { name: "media_create_image", description: "依照結構化畫面描述製作 PNG 圖片。只能使用 rect、circle、line、text、polygon 元素；不可提供程式碼。每個元素使用 x/y/width/height、fill、stroke、text、fontSize 等欄位。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
+    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon"] },
+    x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" },
+    radius: { type: "number" }, fill: { type: "string" }, stroke: { type: "string" }, lineWidth: { type: "number" },
+    opacity: { type: "number" }, rotation: { type: "number" }, text: { type: "string" }, fontSize: { type: "number" },
+    fontFamily: { type: "string" }, align: { type: "string", enum: ["left", "center", "right"] },
+    points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } }, required: ["x", "y"] } },
+    motion: { type: "object", properties: {
+      from: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, scale: { type: "number" }, rotation: { type: "number" }, opacity: { type: "number" } } },
+      to: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, scale: { type: "number" }, rotation: { type: "number" }, opacity: { type: "number" } } },
+      delay: { type: "number" }, duration: { type: "number" }, easing: { type: "string", enum: ["linear", "ease-in", "ease-out", "ease-in-out"] }
+    } }
+  }, required: ["type"] } } }, required: ["path", "width", "height", "elements"] } } },
+  { type: "function", function: { name: "media_create_video", description: "依照結構化畫面與 motion 動畫描述製作 WebM 影片。只能使用 rect、circle、line、text、polygon 元素；motion 使用 from/to 的 x/y/scale/rotation/opacity 與 duration/delay/easing。不可提供或執行程式碼。影片最長 12 秒，12–30 FPS。檔案只會在 Windows 原生授權後建立，不能覆寫既有檔案。", parameters: { type: "object", properties: { path: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, background: { type: "string" }, fps: { type: "integer" }, duration: { type: "number" }, elements: { type: "array", maxItems: 80, items: { type: "object", properties: {
+    type: { type: "string", enum: ["rect", "circle", "line", "text", "polygon"] },
+    x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" },
+    radius: { type: "number" }, fill: { type: "string" }, stroke: { type: "string" }, lineWidth: { type: "number" },
+    opacity: { type: "number" }, rotation: { type: "number" }, text: { type: "string" }, fontSize: { type: "number" },
+    fontFamily: { type: "string" }, align: { type: "string", enum: ["left", "center", "right"] },
+    points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } }, required: ["x", "y"] } },
+    motion: { type: "object", properties: {
+      from: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, scale: { type: "number" }, rotation: { type: "number" }, opacity: { type: "number" } } },
+      to: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, scale: { type: "number" }, rotation: { type: "number" }, opacity: { type: "number" } } },
+      delay: { type: "number" }, duration: { type: "number" }, easing: { type: "string", enum: ["linear", "ease-in", "ease-out", "ease-in-out"] }
+    } }
+  }, required: ["type"] } } }, required: ["path", "width", "height", "elements"] } } },
   { type: "function", function: { name: "file_delete", description: "提出刪除工作區內檔案的草稿。檔案不會立即刪除；使用者必須在變更審查面板查看、接受並授權後才會刪除。刪除前程式會備份原檔，之後可還原。只能刪除檔案，不能刪除資料夾。", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
   { type: "function", function: { name: "project_run_command", description: "在專案工作區執行開發、建置或測試命令。只允許 node、npm、npx、python、py、git、dotnet、cargo、go、pytest。每次執行都會顯示完整命令與工作目錄並要求授權；不得使用 shell 語法、管線或串接命令。", parameters: { type: "object", properties: { program: { type: "string", enum: ["node", "npm", "npx", "python", "py", "git", "dotnet", "cargo", "go", "pytest"] }, args: { type: "array", items: { type: "string", maxLength: 1000 }, maxItems: 24 }, cwd: { type: "string" } }, required: ["program", "args"] } } },
   { type: "function", function: { name: "computer_capture_screen", description: "取得目前主要螢幕截圖，用於查看桌面狀態。呼叫前必須先取得使用者授權。", parameters: { type: "object", properties: {}, required: [] } } },
@@ -244,10 +331,12 @@ async function runProjectCommand(args) {
 }
 
 async function executeTool(name, args, conversationId = "") {
-  const requiresControl = name.startsWith("computer_") || name.startsWith("file_") || name.startsWith("project_");
+  const requiresControl = name.startsWith("computer_") || name.startsWith("file_") || name.startsWith("project_") || name.startsWith("media_");
   if (requiresControl && !store.settings.allowComputerControl) {
     return { content: "使用者目前已在設定中停用電腦操作權限。", images: [] };
   }
+
+  if (name === "media_create_image" || name === "media_create_video") return await createMediaArtifact(name, args || {});
 
   if (name === "computer_capture_screen") {
     const allowed = await requestApproval("允許截取桌面畫面？", "PlumeCoreAI 想查看目前主要螢幕。", "截圖會傳送給目前使用的本機 Ollama 模型，以便它理解畫面。");
@@ -468,6 +557,9 @@ async function runAgent(conversation, userText) {
     "當使用者要求建立、生成、修改、除錯、重構或擴充程式專案時，必須實際讀取專案並提出檔案變更草稿，而不是只在聊天中貼程式碼。",
     "file_write 和 file_edit 只會產生待審查草稿，不會直接改動磁碟。每次草稿成功後要說明它已出現在「變更審查」面板，等待使用者接受；不可說檔案已建立或已修改。",
     "file_read 若回報待審查草稿，代表讀到的是草稿內容而不是磁碟檔案。使用者接受所有相關變更前，不要宣稱測試已對新版本通過。",
+    "圖片與影片製作：當使用者要求製作圖片時，使用 media_create_image 產生 PNG；要求製作動畫或影片時，使用 media_create_video 產生 WebM。你不需要模型本身具備圖片／影片生成能力，請把文字需求轉成結構化畫面元素與動畫 motion 指令。元素只允許 rect、circle、line、text、polygon，不可產生或執行任意腳本。",
+    "媒體指令規則：先規劃構圖、背景、配色與最多 80 個畫面元素；位置以左上角為原點，單位為像素；fill/stroke 使用 #RRGGBB 色碼。圖片尺寸最多 2048 × 2048；影片最多 1280 × 720、12 秒、30 FPS。影片用 motion.from/motion.to 描述座標、縮放、旋轉、不透明度，並可設定 easing。請將檔案放在工作區內，例如 generated/poster.png 或 generated/intro.webm。",
+    "媒體工具成功會在取得 Windows 原生授權後直接建立新檔，不進入文字差異審查；它會拒絕覆寫任何已存在的檔案。只有工具回報成功後才能宣稱素材已完成，並告知使用者到「專案檔案」預覽。這套工具產生的是 Canvas 繪製式圖像與動態圖形，不是照片級擴散模型；若使用者要求寫實照片，必須說明目前限制，不可偽稱已生成。",
     "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write、file_edit 或 file_delete 產生草稿；等使用者在變更審查面板接受後，再執行測試、檢查或建置。",
     "重要：只要使用者要求建立、生成、修改或修復專案內容，就必須呼叫專案工具實際工作；不能只輸出程式碼、假稱已完成，或只描述打算怎麼做。即使只新增一個檔案，也必須使用 file_write 將完整內容提出為待審查草稿。",
     "檔案工具只會在目前選定的工作區產生變更草稿，不會直接修改磁碟。file_delete 只能提出單一檔案的刪除草稿，不得刪除資料夾。路徑優先使用相對於專案根目錄的路徑；使用者提供的絕對路徑只有在位於目前工作區內時才可使用。目標若在工作區外，必須停止並請使用者改選正確資料夾。",
@@ -626,7 +718,7 @@ ipcMain.handle("app:list-workspace-directory", async (_event, requestedPath) => 
   return { ...listing, items, workspaceRoot: store.settings.workspacePath };
 });
 ipcMain.handle("app:read-workspace-file", async (_event, requestedPath) => {
-  const file = await readWorkspaceFile(store.settings.workspacePath, requestedPath, { maxBytes: 512000, maxChars: 100000 });
+  const file = await readWorkspacePreview(store.settings.workspacePath, requestedPath, { maxBytes: 512000, maxChars: 100000 });
   const pending = store.pendingChanges.find(item =>
     item.status === "pending" &&
     path.resolve(item.workspaceRoot) === path.resolve(store.settings.workspacePath) &&
