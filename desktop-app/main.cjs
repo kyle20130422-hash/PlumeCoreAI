@@ -9,9 +9,10 @@ const {
   resolveWorkspacePath, relativePathForDisplay, listWorkspaceDirectory,
   listWorkspaceTree, readWorkspaceFile, writeWorkspaceFile, editWorkspaceFile
 } = require("./workspace.cjs");
+const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.2.0";
+const APP_VERSION = "0.2.1";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
@@ -382,6 +383,7 @@ async function runAgent(conversation, userText) {
     "目前專案根目錄：" + store.settings.workspacePath,
     "當使用者要求建立、生成、修改、除錯、重構或擴充程式專案時，必須實際操作專案檔案，而不是只在聊天中貼出程式碼或提出建議。",
     "程式工作流程：先呼叫 project_tree 了解專案；再用 file_read 閱讀相關檔案及 AGENTS.md、README.md、專案 manifest 等指示；形成最小且完整的修改方案；使用 file_write 建立檔案或 file_edit 精確修改既有檔案；完成後視專案情況用 project_run_command 執行測試、檢查或建置。",
+    "重要：只要使用者要求建立、生成、修改或修復專案內容，就必須呼叫專案工具實際工作；不能只輸出程式碼、假稱已完成，或只描述打算怎麼做。即使只新增一個檔案，也必須用 file_write 寫入。",
     "檔案工具會直接修改目前選定的工作區。路徑優先使用相對於專案根目錄的路徑；使用者提供的絕對路徑只有在位於目前工作區內時才可使用。目標若在工作區外，必須停止並請使用者改選正確資料夾。",
     "file_write 必須提供完整檔案內容；修改既有檔案的小範圍內容時優先使用 file_edit。沒有收到工具成功回報前，不可宣稱已建立或修改檔案。",
     "讀取操作限制在選定工作區內；每次寫入、精確替換或執行命令，主程式都會顯示確切路徑或命令並要求使用者授權。使用者拒絕時不可重試或假稱成功。",
@@ -402,6 +404,7 @@ async function runAgent(conversation, userText) {
     messages.push(message);
   }
 
+  let toolRecoveryAttempted = false;
   for (let round = 0; round < 18; round++) {
     emitAgentEvent({ type: "thinking", text: round === 0 ? "本機模型正在思考…" : "正在處理工具結果…" });
     const result = await ollamaRequest("/api/chat", {
@@ -413,27 +416,47 @@ async function runAgent(conversation, userText) {
     });
     const message = result.message || {};
     const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
-    if (!calls.length) return String(message.content || "").trim() || "模型沒有產生文字答覆。";
+    if (!calls.length) {
+      const finalText = String(message.content || "").trim() || "模型沒有產生文字答覆。";
+      if (isProjectTaskRequest(userText)) {
+        if (!toolRecoveryAttempted) {
+          toolRecoveryAttempted = true;
+          messages.push({ role: "assistant", content: finalText });
+          messages.push({
+            role: "user",
+            content: "你上一則回覆沒有呼叫任何工具，因此尚未讀取或修改任何專案檔案。請檢查目前工作區，並使用 project_tree、file_read、file_write 或 file_edit 等工具實際完成任務。若缺少必要資料、指定路徑不在工作區或必須由使用者先選擇資料夾，請明確說明阻礙，不可假稱完成。"
+          });
+          continue;
+        }
+        return "目前沒有任何檔案被建立或修改，因為所選模型連續兩次都只產生文字，沒有呼叫專案工具。\n\n模型最後回覆：\n" + finalText + "\n\n請到「設定」使用「測試模型工具呼叫能力」。若測試未通過，請改用支援工具呼叫的 Ollama 模型；也請確認已選取正確的專案工作區。";
+      }
+      return finalText;
+    }
 
     if (message.content) emitAgentEvent({ type: "assistant-progress", text: message.content });
     messages.push({ role: "assistant", content: message.content || "", tool_calls: calls });
 
     for (const call of calls) {
       const name = String(call.function?.name || "");
-      let args = call.function?.arguments || {};
-      if (typeof args === "string") {
-        try { args = JSON.parse(args); } catch { args = {}; }
+      let args = {};
+      try {
+        args = parseToolArguments(call.function?.arguments);
+      } catch (error) {
+        const failure = "工具參數解析失敗：" + String(error.message || error);
+        messages.push(createToolResultMessage(name || "unknown_tool", failure));
+        emitAgentEvent({ type: "tool", name, status: "failed", result: failure });
+        continue;
       }
       emitAgentEvent({ type: "tool", name, status: "awaiting-approval", args });
       try {
         const output = await executeTool(name, args || {});
-        messages.push({ role: "tool", content: output.content || "工具已完成。" });
+        messages.push(createToolResultMessage(name, output.content || "工具已完成。"));
         for (const image of output.images || []) {
           messages.push({ role: "user", content: "使用者已授權分享目前螢幕截圖。請分析畫面並說明可採取的下一步。", images: [image] });
         }
         emitAgentEvent({ type: "tool", name, status: "completed", result: output.content || "已完成。" });
       } catch (error) {
-        messages.push({ role: "tool", content: "工具執行失敗：" + String(error.message || error) });
+        messages.push(createToolResultMessage(name, "工具執行失敗：" + String(error.message || error)));
         emitAgentEvent({ type: "tool", name, status: "failed", result: String(error.message || error) });
       }
     }
@@ -500,6 +523,26 @@ ipcMain.handle("app:get-state", async () => ({
 }));
 
 ipcMain.handle("app:list-models", async () => getModels());
+ipcMain.handle("app:test-model-tools", async (_event, requestedModel) => {
+  const availableModels = await getModels();
+  const selectedModel = String(requestedModel || store.settings.model || "");
+  if (!availableModels.some(item => item.name === selectedModel)) throw new Error("請先選擇一個已安裝的 Ollama 模型。");
+  const tool = createToolCapabilityTest();
+  const result = await ollamaRequest("/api/chat", {
+    model: selectedModel,
+    messages: [{ role: "user", content: "這是一項無副作用的工具呼叫能力測試。請立即呼叫 report_tool_support 工具，不要只用文字回答。" }],
+    tools: [tool],
+    stream: false,
+    options: { temperature: 0 }
+  }, 120000);
+  const calls = Array.isArray(result.message?.tool_calls) ? result.message.tool_calls : [];
+  const supported = calls.some(call => call.function?.name === "report_tool_support");
+  return {
+    model: selectedModel,
+    supported,
+    response: String(result.message?.content || "").slice(0, 500)
+  };
+});
 ipcMain.handle("app:get-conversation", async (_event, id) => clone(store.conversations.find(item => item.id === id) || null));
 ipcMain.handle("app:create-conversation", async () => {
   const conversation = { id: makeId(), title: "新的對話", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
