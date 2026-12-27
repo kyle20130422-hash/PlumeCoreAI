@@ -66,6 +66,10 @@ function drawElement(element, seconds, totalDuration) {
     ctx.closePath();
     if (element.fill) ctx.fill();
     if (element.stroke) ctx.stroke();
+  } else if (element.type === "path") {
+    const vectorPath = new Path2D(element.pathData);
+    if (element.fill) ctx.fill(vectorPath);
+    if (element.stroke) ctx.stroke(vectorPath);
   } else if (element.type === "text") {
     ctx.font = "700 " + element.fontSize + "px " + JSON.stringify(element.fontFamily);
     ctx.textAlign = element.align;
