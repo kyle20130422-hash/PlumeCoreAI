@@ -8,7 +8,8 @@ const {
   listWorkspaceTree,
   readWorkspaceFile,
   writeWorkspaceFile,
-  editWorkspaceFile
+  editWorkspaceFile,
+  relativePathForDisplay
 } = require("../desktop-app/workspace.cjs");
 
 async function makeWorkspace(t) {
@@ -35,7 +36,17 @@ test("blocks parent traversal and absolute paths outside the workspace", async t
 test("allows an absolute path that is still inside the selected workspace", async t => {
   const root = await makeWorkspace(t);
   const target = path.join(root, "notes.txt");
-  assert.equal(await resolveWorkspacePath(root, target), target);
+  const resolved = await resolveWorkspacePath(root, target);
+  assert.equal(resolved, path.join(await fs.realpath(root), "notes.txt"));
+});
+
+
+test("displays paths relative to the canonical workspace root", async t => {
+  const root = await makeWorkspace(t);
+  const target = path.join(root, "src", "main.js");
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, "ok", "utf8");
+  assert.equal(relativePathForDisplay(root, target), path.join("src", "main.js"));
 });
 
 test("edits exactly one matching section and refuses ambiguous replacement", async t => {
