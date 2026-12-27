@@ -54,6 +54,7 @@ test("uses low-resource draft quality by default and enforces each preset", () =
   assert.equal(draft.samples, 8);
   assert.equal(draft.frameEnd, 72);
   assert.equal(draft.threads, 2);
+  assert.equal(draft.engine, "BLENDER_WORKBENCH");
   assert.throws(() => validate3DScene({ path: "draft.mp4", width: 1280, objects: [{ type: "cube" }] }), /width/);
   assert.throws(() => validate3DScene({ path: "draft.mp4", quality: "draft", frameEnd: 121, objects: [{ type: "cube" }] }), /frameEnd|120/);
   assert.throws(() => validate3DScene({ path: "draft.mp4", quality: "draft", objects: Array(31).fill({ type: "cube" }) }), /30 個物件/);
@@ -61,4 +62,5 @@ test("uses low-resource draft quality by default and enforces each preset", () =
   assert.equal(high.width, 1920);
   assert.equal(high.samples, 32);
   assert.equal(high.threads, 8);
+  assert.equal(high.engine, "BLENDER_EEVEE_NEXT");
 });
