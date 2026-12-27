@@ -59,7 +59,7 @@ function normalizeMotion(input, duration) {
 function normalizeElement(element, index, duration) {
   if (!element || typeof element !== "object" || Array.isArray(element)) throw new Error("第 " + (index + 1) + " 個畫面元素格式不正確。");
   const type = String(element.type || "");
-  if (!["rect", "circle", "line", "text", "polygon"].includes(type)) throw new Error("第 " + (index + 1) + " 個元素類型不支援。");
+  if (!["rect", "circle", "line", "text", "polygon", "path"].includes(type)) throw new Error("第 " + (index + 1) + " 個元素類型不支援。");
   const normalized = {
     type,
     x: finiteNumber(element.x, 0, -10000, 10000, "element.x"),
@@ -78,6 +78,13 @@ function normalizeElement(element, index, duration) {
     align: ["left", "center", "right"].includes(element.align) ? element.align : "left",
     points: []
   };
+  if (type === "path") {
+    const pathData = String(element.pathData || "").trim();
+    if (!pathData || pathData.length > 5000 || !/[Mm]/.test(pathData) || /[^MmLlHhVvCcQqZz0-9.,+\\-\\s]/.test(pathData)) {
+      throw new Error("向量路徑只能使用 M/L/H/V/C/Q/Z 繪圖命令及數字參數，且不得超過 5000 字元。");
+    }
+    normalized.pathData = pathData;
+  }
   if (type === "polygon") {
     if (!Array.isArray(element.points) || element.points.length < 3 || element.points.length > 32) {
       throw new Error("多邊形至少需要 3 個、最多 32 個頂點。");
