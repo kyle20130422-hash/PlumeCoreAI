@@ -91,6 +91,35 @@ function normalizeElement(element, index, duration) {
   return normalized;
 }
 
+function parseMediaTextCommand(text) {
+  const source = String(text || "");
+  const startMarker = "[[PLUME_MEDIA_COMMAND]]";
+  const endMarker = "[[/PLUME_MEDIA_COMMAND]]";
+  const starts = source.split(startMarker).length - 1;
+  const ends = source.split(endMarker).length - 1;
+  if (!starts && !ends) return null;
+  if (starts !== 1 || ends !== 1) throw new Error("每則回答只能包含一組完整的 PLUME_MEDIA_COMMAND 指令區塊。");
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker);
+  if (end < start + startMarker.length) throw new Error("素材指令結束標記位置不正確。");
+  const jsonText = source.slice(start + startMarker.length, end).trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error("素材指令區塊必須包含有效 JSON。");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("素材指令必須是 JSON 物件。");
+  if (!["media_create_image", "media_create_video"].includes(parsed.tool)) {
+    throw new Error("文字素材指令只允許 media_create_image 或 media_create_video。");
+  }
+  if (!parsed.args || typeof parsed.args !== "object" || Array.isArray(parsed.args)) {
+    throw new Error("素材指令 args 必須是 JSON 物件。");
+  }
+  const remainingText = (source.slice(0, start) + source.slice(end + endMarker.length)).trim();
+  return { tool: parsed.tool, args: parsed.args, remainingText };
+}
+
 function validateMediaSpec(kind, input) {
   if (kind !== "image" && kind !== "video") throw new Error("不支援的素材類型。");
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("素材參數必須是 JSON 物件。");
@@ -116,4 +145,4 @@ function validateMediaSpec(kind, input) {
   };
 }
 
-module.exports = { validateMediaSpec };
+module.exports = { validateMediaSpec, parseMediaTextCommand };
