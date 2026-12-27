@@ -1,0 +1,59 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const {
+  resolveWorkspacePath,
+  listWorkspaceTree,
+  readWorkspaceFile,
+  writeWorkspaceFile,
+  editWorkspaceFile
+} = require("../desktop-app/workspace.cjs");
+
+async function makeWorkspace(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "plumecoreai-workspace-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("creates nested files in the selected workspace", async t => {
+  const root = await makeWorkspace(t);
+  const result = await writeWorkspaceFile(root, "src/pages/home.js", "export default 1;\n");
+  assert.equal(result.created, true);
+  assert.equal(result.path, path.join("src", "pages", "home.js"));
+  assert.equal(await fs.readFile(path.join(root, "src", "pages", "home.js"), "utf8"), "export default 1;\n");
+});
+
+test("blocks parent traversal and absolute paths outside the workspace", async t => {
+  const root = await makeWorkspace(t);
+  const outside = path.join(path.dirname(root), "plumecoreai-outside.txt");
+  await assert.rejects(resolveWorkspacePath(root, "../plumecoreai-outside.txt"), /不在已選取的專案工作區/);
+  await assert.rejects(resolveWorkspacePath(root, outside), /不在已選取的專案工作區/);
+});
+
+test("allows an absolute path that is still inside the selected workspace", async t => {
+  const root = await makeWorkspace(t);
+  const target = path.join(root, "notes.txt");
+  assert.equal(await resolveWorkspacePath(root, target), target);
+});
+
+test("edits exactly one matching section and refuses ambiguous replacement", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "src/app.js", "const title = 'old';\nconst footer = 'old';\n");
+  await assert.rejects(editWorkspaceFile(root, "src/app.js", "'old'", "'new'"), /出現 2 次/);
+  const result = await editWorkspaceFile(root, "src/app.js", "const title = 'old';", "const title = 'new';");
+  assert.equal(result.replacements, 1);
+  const file = await readWorkspaceFile(root, "src/app.js");
+  assert.match(file.content, /const title = 'new'/);
+  assert.match(file.content, /const footer = 'old'/);
+});
+
+test("project tree skips dependency and build folders", async t => {
+  const root = await makeWorkspace(t);
+  await writeWorkspaceFile(root, "src/main.js", "console.log('ok');");
+  await writeWorkspaceFile(root, "node_modules/pkg/index.js", "ignored");
+  await writeWorkspaceFile(root, "dist/bundle.js", "ignored");
+  const tree = await listWorkspaceTree(root);
+  assert.deepEqual(tree.entries, ["src/", "src/main.js"]);
+});
