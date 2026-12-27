@@ -12,7 +12,7 @@ const {
 const { parseToolArguments, createToolResultMessage, isProjectTaskRequest, createToolCapabilityTest } = require("./ollama-protocol.cjs");
 
 const execFileAsync = promisify(execFile);
-const APP_VERSION = "0.2.1";
+const APP_VERSION = "0.2.2";
 const DEFAULT_OLLAMA = "http://127.0.0.1:11434";
 const DEFAULT_SETTINGS = {
   ollamaUrl: DEFAULT_OLLAMA,
