@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("plume", {
   discoverAIProviderModels: id => ipcRenderer.invoke("app:discover-ai-provider-models", id),
   setDefaultDiscussionSeats: ids => ipcRenderer.invoke("app:set-default-discussion-seats", ids),
   startDiscussion: input => ipcRenderer.invoke("app:start-discussion", input),
+  cancelDiscussion: () => ipcRenderer.invoke("app:cancel-discussion"),
   get3DEngineStatus: () => ipcRenderer.invoke("app:get-3d-engine-status"),
   choose3DEngineLocation: () => ipcRenderer.invoke("app:choose-3d-engine-location"),
   install3DEngine: () => ipcRenderer.invoke("app:install-3d-engine"),
