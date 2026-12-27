@@ -99,7 +99,7 @@ function validateMediaSpec(kind, input) {
   const pathValue = outputPath(input.path, extension);
   const width = finiteNumber(input.width, kind === "image" ? 1280 : 1280, 64, kind === "image" ? 2048 : 1280, "width");
   const height = finiteNumber(input.height, kind === "image" ? 720 : 720, 64, kind === "image" ? 2048 : 720, "height");
-  const maxPixels = kind === "image" ? 4194304 : 921600;
+  const maxPixels = kind === "image" ? 3500000 : 921600;
   if (width * height > maxPixels) throw new Error("畫布像素總量超過安全上限。");
   const duration = kind === "video" ? finiteNumber(input.duration, 5, 1, 12, "duration") : 0;
   const fps = kind === "video" ? finiteNumber(input.fps, 24, 12, 30, "fps") : 0;
