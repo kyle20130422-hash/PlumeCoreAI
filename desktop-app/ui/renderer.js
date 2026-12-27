@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
+const state = { conversations: [], conversation: null, memories: [], models: [], settings: {}, tasks: [], selectedTaskId: "", engine: null, pendingImage: "", busy: false, review: { pending: [], history: [] }, browserPath: ".", browserSelection: "" };
 let toastTimer;
 
 function showToast(message, error = false) {
@@ -667,10 +667,216 @@ async function openReview() {
   $("#reviewDialog").showModal();
 }
 
+function taskStatusLabel(status) {
+  return ({ running: "執行中", waiting_review: "等待審查", completed: "已完成", failed: "失敗", interrupted: "已中斷" })[status] || "未知";
+}
+
+function renderTaskCount() {
+  const count = state.tasks.filter(task => task.status === "running" || task.status === "waiting_review").length;
+  $("#taskCount").textContent = String(count);
+}
+
+function renderTaskDetail(task) {
+  const empty = $("#taskDetailEmpty");
+  const panel = $("#taskDetail");
+  empty.hidden = Boolean(task);
+  panel.hidden = !task;
+  if (!task) return;
+  const status = $("#taskDetailStatus");
+  status.textContent = taskStatusLabel(task.status);
+  status.className = "task-status " + task.status;
+  $("#taskDetailDate").textContent = task.updatedAt ? new Date(task.updatedAt).toLocaleString() : "";
+  $("#taskDetailTitle").textContent = task.title || "未命名任務";
+  $("#taskDetailProgress").style.width = Math.max(0, Math.min(100, Number(task.progress || 0))) + "%";
+  $("#taskDetailPhase").textContent = task.phase || "等待開始";
+  $("#taskDetailPercent").textContent = Math.round(task.progress || 0) + "%";
+  const files = $("#taskActiveFiles");
+  files.replaceChildren();
+  (task.activeFiles || []).forEach(file => {
+    const item = document.createElement("div");
+    item.className = "task-file-item";
+    item.textContent = file;
+    files.append(item);
+  });
+  if (!files.children.length) {
+    const emptyFile = document.createElement("div");
+    emptyFile.className = "task-empty-note";
+    emptyFile.textContent = "尚未操作任何專案檔案。";
+    files.append(emptyFile);
+  }
+  const events = $("#taskEvents");
+  events.replaceChildren();
+  (task.events || []).forEach(entry => {
+    const item = document.createElement("div");
+    item.className = "task-event-item";
+    const time = document.createElement("time");
+    time.textContent = entry.at ? new Date(entry.at).toLocaleTimeString() : "";
+    const text = document.createElement("span");
+    text.textContent = entry.text || "";
+    item.append(time, text);
+    events.append(item);
+  });
+  if (!events.children.length) {
+    const emptyEvent = document.createElement("div");
+    emptyEvent.className = "task-empty-note";
+    emptyEvent.textContent = "尚無執行紀錄。";
+    events.append(emptyEvent);
+  }
+  $("#openTaskConversation").disabled = !task.conversationId;
+}
+
+function renderTaskBoard() {
+  const host = $("#taskList");
+  host.replaceChildren();
+  renderTaskCount();
+  if (!state.tasks.length) {
+    const empty = document.createElement("div");
+    empty.className = "task-empty-note";
+    empty.textContent = "目前沒有任務。傳送一個專案工作需求後，這裡會顯示 AI 的執行階段與檔案操作紀錄。";
+    host.append(empty);
+    renderTaskDetail(null);
+    return;
+  }
+  const selected = state.tasks.find(task => task.id === state.selectedTaskId) || state.tasks[0];
+  state.selectedTaskId = selected.id;
+  state.tasks.forEach(task => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "task-list-item" + (task.id === state.selectedTaskId ? " selected" : "");
+    const title = document.createElement("strong");
+    title.textContent = task.title || "未命名任務";
+    const meta = document.createElement("div");
+    meta.className = "task-list-meta";
+    const status = document.createElement("span");
+    status.className = "task-status " + task.status;
+    status.textContent = taskStatusLabel(task.status);
+    const percent = document.createElement("small");
+    percent.textContent = Math.round(task.progress || 0) + "%";
+    meta.append(status, percent);
+    const phase = document.createElement("small");
+    phase.textContent = task.phase || "";
+    button.append(title, meta, phase);
+    button.addEventListener("click", () => {
+      state.selectedTaskId = task.id;
+      renderTaskBoard();
+    });
+    host.append(button);
+  });
+  renderTaskDetail(selected);
+}
+
+async function refreshTasks() {
+  state.tasks = await window.plume.getTasks();
+  renderTaskBoard();
+}
+
+async function openTaskDialog() {
+  await refreshTasks();
+  $("#taskDialog").showModal();
+}
+
+function render3DEngineStatus() {
+  const engine = state.engine || {};
+  $("#threeDEngineStatus").textContent = engine.installed ? "已安裝，可供 AI 使用" : engine.installing ? "正在安裝…" : "尚未安裝";
+  $("#threeDEngineVersion").textContent = engine.installed ? "Blender " + engine.version : "Blender 4.5.18（可選）";
+  $("#threeDEngineLocation").textContent = engine.installRoot || "尚未選擇";
+  $("#install3DEngine").disabled = Boolean(engine.installed || engine.installing || !engine.installRoot);
+  $("#choose3DEngineLocation").disabled = Boolean(engine.installing);
+  $("#open3DEngine").disabled = !engine.installed;
+  $("#remove3DEngine").disabled = !engine.installed || Boolean(engine.installing);
+}
+
+async function refresh3DEngineStatus() {
+  try {
+    state.engine = await window.plume.get3DEngineStatus();
+    render3DEngineStatus();
+  } catch (error) {
+    $("#threeDEngineStatus").textContent = error.message || "無法讀取引擎狀態";
+  }
+}
+
+async function open3DStudio() {
+  await refresh3DEngineStatus();
+  $("#threeDStudioDialog").showModal();
+}
+
+async function choose3DEngineLocation() {
+  try {
+    const location = await window.plume.choose3DEngineLocation();
+    if (location) {
+      state.engine = { ...(state.engine || {}), installRoot: location };
+      render3DEngineStatus();
+      $("#threeDEngineMessage").textContent = "已選擇安裝位置。只有按下「下載並安裝 3D 引擎」才會下載大型模組。";
+    }
+  } catch (error) {
+    showToast(error.message || "無法選擇安裝位置。", true);
+  }
+}
+
+async function install3DEngine() {
+  $("#install3DEngine").disabled = true;
+  $("#threeDEngineProgressPanel").hidden = false;
+  $("#threeDEngineProgress").style.width = "0%";
+  $("#threeDEngineProgressText").textContent = "正在連線 Blender 官方下載伺服器…";
+  $("#threeDEngineProgressPercent").textContent = "0%";
+  try {
+    state.engine = await window.plume.install3DEngine();
+    render3DEngineStatus();
+    $("#threeDEngineMessage").textContent = "Blender 已安裝完成。AI 現在可以依照你的文字描述建立 3D 場景、動畫，並輸出 MP4 與可編輯的 .blend 專案。";
+    showToast("3D 影片引擎安裝完成。");
+  } catch (error) {
+    $("#threeDEngineMessage").textContent = error.message || "3D 引擎安裝失敗。";
+    showToast(error.message || "3D 引擎安裝失敗。", true);
+    await refresh3DEngineStatus();
+  }
+}
+
+async function remove3DEngine() {
+  try {
+    const result = await window.plume.remove3DEngine();
+    if (result.removed) {
+      await refresh3DEngineStatus();
+      $("#threeDEngineMessage").textContent = "已移除選用的 3D 引擎。原有 MP4 影片與 .blend 專案不會被刪除。";
+      showToast("已移除 3D 影片引擎。");
+    }
+  } catch (error) {
+    showToast(error.message || "移除 3D 引擎失敗。", true);
+  }
+}
+
+async function open3DEngine() {
+  try {
+    await window.plume.open3DEngine();
+  } catch (error) {
+    showToast(error.message || "無法開啟 Blender。", true);
+  }
+}
+
 function bind() {
   $("#newChat").addEventListener("click", newConversation);
   $("#refreshChats").addEventListener("click", refreshConversationList);
   $("#navMemory").addEventListener("click", async () => { await renderMemory(); $("#memoryDialog").showModal(); });
+  $("#navTasks").addEventListener("click", openTaskDialog);
+  $("#closeTasks").addEventListener("click", () => $("#taskDialog").close());
+  $("#refreshTasks").addEventListener("click", refreshTasks);
+  $("#openTaskConversation").addEventListener("click", async () => {
+    const task = state.tasks.find(item => item.id === state.selectedTaskId);
+    if (task?.conversationId) {
+      $("#taskDialog").close();
+      await openConversation(task.conversationId);
+    }
+  });
+  $("#nav3DStudio").addEventListener("click", open3DStudio);
+  $("#close3DStudio").addEventListener("click", () => $("#threeDStudioDialog").close());
+  $("#choose3DEngineLocation").addEventListener("click", choose3DEngineLocation);
+  $("#install3DEngine").addEventListener("click", install3DEngine);
+  $("#remove3DEngine").addEventListener("click", remove3DEngine);
+  $("#open3DEngine").addEventListener("click", open3DEngine);
+  $("#insert3DPrompt").addEventListener("click", () => {
+    $("#threeDStudioDialog").close();
+    $("#prompt").value = "請製作一段 5 秒的 3D 動畫：一顆金屬藍色球體在深藍色舞台上由左向右移動並旋轉，搭配柔和面積燈光與慢速鏡頭推近。輸出到 generated/3d-orb.mp4，並保留可編輯的 Blender 專案。";
+    $("#prompt").focus();
+  });
   $("#navFiles").addEventListener("click", openFileBrowser);
   $("#closeFileBrowser").addEventListener("click", () => $("#fileBrowserDialog").close());
   $("#refreshFileBrowser").addEventListener("click", () => loadWorkspaceFolder(state.browserPath));
@@ -705,6 +911,7 @@ function bind() {
     else if (event.type === "tool") {
       const labels = {
         project_tree: "正在分析專案結構…",
+        project_search: "正在跨檔案搜尋程式碼…",
         file_list: "正在列出專案檔案…",
         file_read: "正在讀取專案檔案…",
         file_write: "正在請求建立或覆寫檔案…",
@@ -719,7 +926,8 @@ function bind() {
         memory_save: "正在請求保存長期記憶…",
         memory_search: "正在搜尋長期記憶…",
         media_create_image: "正在繪製並輸出 PNG 圖片…",
-        media_create_video: "正在錄製 WebM 影片…"
+        media_create_video: "正在錄製 WebM 影片…",
+        media_create_3d_video: "正在使用 Blender 製作 3D 影片…"
       };
       const pathHint = event.args?.path ? " · " + event.args.path : "";
       const commandHint = event.args?.program ? " · " + [event.args.program, ...(event.args.args || [])].join(" ") : "";
@@ -734,6 +942,33 @@ function bind() {
     } else if (event.type === "media-created") {
       showToast("已製作素材：" + event.path + " · " + formatSize(event.bytes));
       if ($("#fileBrowserDialog").open) loadWorkspaceFolder(state.browserPath);
+    } else if (event.type === "3d-render-progress") {
+      setActivity(event.text || "Blender 正在算圖…");
+    } else if (event.type === "task-update" && event.task) {
+      const index = state.tasks.findIndex(task => task.id === event.task.id);
+      if (index >= 0) state.tasks[index] = event.task;
+      else state.tasks.unshift(event.task);
+      state.tasks = state.tasks.slice(0, 40);
+      renderTaskCount();
+      if ($("#taskDialog").open) renderTaskBoard();
+    } else if (event.type === "engine-install-progress") {
+      $("#threeDEngineProgressPanel").hidden = false;
+      $("#threeDEngineProgressText").textContent = event.text || "正在安裝 Blender…";
+      const percent = Number.isFinite(Number(event.percent)) ? Math.round(Number(event.percent)) : 0;
+      $("#threeDEngineProgress").style.width = percent + "%";
+      $("#threeDEngineProgressPercent").textContent = percent + "%";
+      $("#threeDEngineStatus").textContent = event.stage === "download" ? "正在下載" : event.stage === "extract" ? "正在解壓" : event.stage === "verify" ? "正在驗證" : "正在安裝";
+    } else if (event.type === "engine-installed") {
+      state.engine = event.status;
+      render3DEngineStatus();
+      $("#threeDEngineProgressText").textContent = "安裝完成。";
+      $("#threeDEngineProgress").style.width = "100%";
+      $("#threeDEngineProgressPercent").textContent = "100%";
+    } else if (event.type === "engine-install-failed") {
+      $("#threeDEngineMessage").textContent = event.text || "安裝失敗。";
+      refresh3DEngineStatus();
+    } else if (event.type === "engine-removed") {
+      refresh3DEngineStatus();
     } else if (event.type === "assistant-progress") setActivity("正在整理工具結果…");
   });
 }
@@ -745,11 +980,14 @@ async function boot() {
   state.conversations = data.conversations || [];
   state.memories = data.memories || [];
   state.models = data.models || [];
-  $("#versionLabel").textContent = "桌面版 " + (data.version || "0.2.0");
+  state.tasks = data.tasks || [];
+  $("#versionLabel").textContent = "桌面版 " + (data.version || "0.6.0");
   $("#memoryCount").textContent = String(state.memories.length);
   renderModels();
   renderWorkspace();
   renderConversationList();
+  renderTaskCount();
+  await refresh3DEngineStatus();
   if (state.conversations.length) await openConversation(state.conversations[0].id);
   else await newConversation();
   await refreshReviewCount();
