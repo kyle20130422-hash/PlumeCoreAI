@@ -88,3 +88,10 @@ test("supports safe vector paths and blocks unsupported SVG commands", () => {
     elements: [{ type: "path", pathData: "M 0 0 A 10 10 0 0 0 20 20" }]
   }), /M\/L\/H\/V\/C\/Q\/Z/);
 });
+
+
+test("accepts the optional 3D video tool but continues to reject arbitrary tools", () => {
+  const parsed = parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]{"tool":"media_create_3d_video","args":{"path":"clip.mp4","objects":[]}}[[/PLUME_MEDIA_COMMAND]]');
+  assert.equal(parsed.tool, "media_create_3d_video");
+  assert.throws(() => parseMediaTextCommand('[[PLUME_MEDIA_COMMAND]]{"tool":"computer_click","args":{}}[[/PLUME_MEDIA_COMMAND]]'), /只允許/);
+});
